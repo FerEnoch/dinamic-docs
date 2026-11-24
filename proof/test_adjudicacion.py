@@ -23,10 +23,15 @@ SIGNER = 'Eco Simulado, D.N.I. N° FIC-001'
 POSSESSION = ('Que el inmueble es ocupado por {ADJ_PERS}{GRUPO_FLIAR}, quedando acreditada'
               '{ANT_CONSTATACION%s}{ACRED_POSESION_DOCUMENTACION%s} la posesión efectiva')
 SOCIAL = 'se agrega informe social {DEL_DE_LOS_OCUPANTE_S}, con planilla de datos'
-LETTERHEAD = ('<w:p><w:r><w:rPr><w:b/></w:rPr><w:t>Municipalidad de prueba</w:t><w:br/>'
-              '<w:t xml:space="preserve"> Ente autárquico ficticio </w:t></w:r></w:p>'
-              '<w:p><w:r><w:t>2026 | Santa Fe Ciudad</w:t></w:r></w:p>'
-              '<w:p><w:r><w:t>RESOLUCIÓN Nº</w:t><w:tab/><w:t>____</w:t></w:r></w:p>')
+CENTERED = '<w:p><w:pPr><w:tabs><w:tab w:val="center" w:pos="4320"/></w:tabs><w:jc w:val="center"/></w:pPr>'
+LETTERHEAD = (CENTERED + '<w:r><w:tab/><w:t>Municipalidad de prueba</w:t></w:r></w:p>'
+              + CENTERED + '<w:r><w:rPr><w:b/></w:rPr><w:tab/><w:t>Ente autárquico ficticio</w:t><w:br/></w:r>'
+              '<w:r><w:t xml:space="preserve"> Línea de prueba </w:t></w:r></w:p>'
+              + CENTERED + '<w:r><w:t>2026 | Santa Fe Ciudad</w:t></w:r></w:p>'
+              '<w:p><w:pPr><w:jc w:val="right"/></w:pPr>'
+              '<w:r><w:t>RESOLUCIÓN Nº</w:t><w:tab/><w:t>____</w:t></w:r></w:p>')
+RESOLUTION_CASE = ('<w:p><w:r><w:rPr><w:b/></w:rPr><w:t>Expte:</w:t><w:tab/><w:t>{NUMERO_</w:t></w:r>'
+                   '<w:r><w:rPr><w:i/></w:rPr><w:t xml:space="preserve">EXPTE} </w:t></w:r></w:p>')
 SPLIT = '<w:tbl><w:tr><w:tc><w:p><w:r><w:rPr><w:b/></w:rPr><w:t xml:space="preserve">antes {LOTE_</w:t></w:r><w:r><w:rPr><w:i/></w:rPr><w:t xml:space="preserve">MANZ} después </w:t></w:r></w:p></w:tc></w:tr></w:tbl>'
 
 
@@ -49,7 +54,7 @@ class AdjudicacionTest(unittest.TestCase):
 
     def template(self, kind, *, macro=False, external=False, unknown=False):
         acta = kind == 'acta_consejo'
-        content = (LETTERHEAD if kind == 'resolucion' else '') + paragraph('Acta base' if acta else '{NUMERO_EXPTE}')
+        content = LETTERHEAD + RESOLUTION_CASE if kind == 'resolucion' else paragraph('Acta base' if acta else '{NUMERO_EXPTE}')
         if kind == 'informe':
             content += paragraph('Que el informe indica que {ANTEC_INFO} respecto al lote en cuestión{ANTEC_DOCS_FS}.-')
             content += paragraph(POSSESSION % ('', '') + '.-')
@@ -183,9 +188,16 @@ class AdjudicacionTest(unittest.TestCase):
                 self.assertTrue(draft.read(part) == model.read(part), 'resolution non-body part changed')
             body = ET.fromstring(draft.read('word/document.xml')).find('w:body', NS)
             original = ET.fromstring(model.read('word/document.xml')).find('w:body', NS)
-            self.assertTrue([ET.tostring(p) for p in body[:3]] == [ET.tostring(p) for p in original[:3]],
-                            'letterhead structure, whitespace or order changed')
-            self.assertEqual(body[3].find('w:r/w:t', NS).text, CASE)
+            with self.subTest(rule='institutional lines stay separate'):
+                self.assertTrue([ET.tostring(p) for p in body[:2]] == [ET.tostring(p) for p in original[:2]],
+                                'centered institutional paragraphs, tabs, breaks or whitespace changed')
+            with self.subTest(rule='year legend stays above the resolution number'):
+                self.assertTrue([ET.tostring(p) for p in body[2:4]] == [ET.tostring(p) for p in original[2:4]],
+                                'year legend or resolution number changed position or structure')
+            expected_case = original[4]
+            lead, tail = expected_case.findall('w:r/w:t', NS)[1:]
+            lead.text, tail.text = CASE, ' '
+            self.assertTrue(ET.tostring(body[4]) == ET.tostring(expected_case), 'case marker changed run structure')
             self.assertEqual(len(body), len(original) + 1)
             self.assertTrue(body[-2].find('w:r/w:t', NS).text == f'{DRAFT} — {CASE}', 'draft label is not trailing')
             self.assertTrue(ET.tostring(body[-1]) == ET.tostring(original[-1]), 'section properties changed')
@@ -223,15 +235,17 @@ class AdjudicacionTest(unittest.TestCase):
             ('appe', None, 'DOCX inválido o con macros'),
         ):
             with self.subTest(kind=kind):
+                path = self.root / f'{kind}.docx'
+                valid_template = path.read_bytes()
                 if setup is None:
-                    (self.root / f'{kind}.docx').write_bytes(b'not a docx')
+                    path.write_bytes(b'not a docx')
                 else:
                     self.template(kind, **setup)
                 result = self.run_proof()
                 self.assertEqual((result.returncode, result.stdout, result.stderr),
                                  (1, '', f'error: {kind}: {message}\n'))
                 self.assertTrue(self.snapshot() == first, 'a rejected input changed the previous outputs')
-                self.template(kind)
+                path.write_bytes(valid_template)  # Restore the fixture including its ZIP timestamps.
         self.success(2)
 
     def test_unrelated_output_is_not_overwritten(self):
