@@ -14,6 +14,12 @@ CASE = 'DEMO-ADJ-0001'
 DRAFT = 'BORRADOR SINTÉTICO'
 LABEL = f'{DRAFT} — {CASE}'
 PERSON = 'Luna Ejemplo Ficticia'
+TITLE = 'Sra.'
+ADJ_NAME = f'la {TITLE} {PERSON}'
+ADJ_ID = f'{ADJ_NAME}, D.N.I. N° FIC-000'
+SIGNER = 'Eco Simulado, D.N.I. N° FIC-001'
+RESIDENCE = 'quien también reside'
+CONSENTS = 'manifiesta'
 LOT = 'lote DEMO-999, manzana FICCIÓN'
 KINDS = ('informe', 'resolucion', 'notificacion', 'appe')
 ACTA = 'acta_consejo.docx'
@@ -26,36 +32,52 @@ CT = 'http://schemas.openxmlformats.org/package/2006/content-types'
 REL = 'http://schemas.openxmlformats.org/package/2006/relationships'
 OFFICE_DOCUMENT = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument'
 MAIN = 'word/document.xml'
+NUMBERING = 'word/numbering.xml'
 DOCX_TYPE = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml'
 STORY = re.compile(r'word/(?:document|header[0-9]+|footer[0-9]+|footnotes|endnotes)\.xml')
 MARKER = re.compile(r'\{([A-Za-z][A-Za-z0-9_-]*)\}')
+# The 48 pilot markers are explicit; clauses own the delimiters absent from the models.
 VALUES = {
-    'ACRED_POSESION_DOCUMENTACION': 'Se adjunta constancia ficticia.',
-    'ACRED_POSESION_DOCUMENTACION_RESOL': 'Que consta la documentación ficticia.',
-    'ADJ_NyA': PERSON, 'ADJ_PERS': f'{PERSON}, documento FIC-000',
-    'ADJ_PERS_FINAL': f'{PERSON}, documento FIC-000, con domicilio ficticio en Calle Imaginaria 000',
-    'ADJ_PERS_FINAL_APPE': f'{PERSON}, documento FIC-000, domicilio ficticio',
+    'ACRED_POSESION_DOCUMENTACION': ' y demás documentación adjunta a fs. DEMO-13',
+    'ACRED_POSESION_DOCUMENTACION_RESOL': ' y demás documentación adjunta',
+    'ADJ_NyA': ADJ_NAME, 'ADJ_PERS': ADJ_ID,
+    'ADJ_PERS_FINAL': f'{ADJ_ID}, con domicilio ficticio en Calle Imaginaria 000,',
+    'ADJ_PERS_FINAL_APPE': f'{ADJ_ID}, con domicilio ficticio,',
     'AL_A-LA_ADJUD_GENERO': 'a la adjudicataria', 'AL_A_LA_ADJUD_GENERO': 'a la adjudicataria',
-    'ANTEC_DOCS_FS': 'a fs. DEMO-03', 'ANTEC_FS': 'DEMO-02',
-    'ANTEC_INFO': 'Informe de antecedentes ficticio.',
-    'ANT_CONSTATACION': 'Constatación simulada en el inmueble.',
-    'ANT_CONSTATACION_RESOL': 'Que se realizó una constatación simulada.',
+    'ANTEC_DOCS_FS': ' (vid. fs. DEMO-03)', 'ANTEC_FS': 'DEMO-02',
+    'ANTEC_INFO': 'no se registran antecedentes de adjudicación',
+    'ANT_CONSTATACION': ' mediante anterior constatación de fs. DEMO-12',
+    'ANT_CONSTATACION_RESOL': ' mediante anterior constatación',
     'AVALUO_FISCAL': '$ 999 (simulado)', 'CARATULA_EXPTE': 'Expediente ficticio de Adjudicación',
     'CONFOR_FS': 'DEMO-04',
-    'CONFOR_PFO_RESOL': f'Que Eco Simulado, residente ficticio, manifestó su conformidad a favor de {PERSON}.',
-    'CROQUIS': 'Se incorpora un croquis ficticio.', 'CROQUIS_RESOL': 'Que se adjuntó un croquis ficticio.',
-    'DEL_DE-LOS_OCUPANTE-S': 'de la ocupante', 'DEL_DE_LOS_OCUPANTE_S': 'de la ocupante',
+    'CONFOR_PFO_RESOL': (f'Que {SIGNER}, {RESIDENCE} en la vivienda en cuestión, {CONSENTS} su conformidad '
+                        'respecto a la continuidad de los trámites tendientes a la Regularización Dominial del '
+                        'inmueble, y al correspondiente otorgamiento de la Escritura Pública traslativa de '
+                        f'dominio, a favor de {ADJ_NAME}.'),
+    'CROQUIS': ', y con croquis de relevamiento de la vivienda a fs. DEMO-14',
+    'CROQUIS_RESOL': ', y con croquis de relevamiento de la vivienda',
+    # One adjudicataria, but the social report includes her household.
+    'DEL_DE-LOS_OCUPANTE-S': 'de los ocupantes', 'DEL_DE_LOS_OCUPANTE_S': 'de los ocupantes',
     'DOMINIO': 'DOM-FIC-000', 'EL_LA_ADJUD_GENERO': 'la adjudicataria',
     'EL_LA_BENEF_GENERO': 'la beneficiaria', 'FECHA_CONSTATACION': '01/01/2099 (simulada)',
-    'FIRMANTES': 'Eco Simulado', 'FS_CONSTATACION': 'DEMO-05', 'FS_DDJJ': 'DEMO-06',
+    'FIRMANTES': SIGNER, 'FS_CONSTATACION': 'DEMO-05', 'FS_DDJJ': 'DEMO-06',
     'FS_GEO_y_FS_SCIT': 'DEMO-07 y DEMO-08', 'FS_NEGCIT': 'DEMO-09', 'FS_PLANILLA_SOCIAL': 'DEMO-10',
     'GRUPO_FLIAR': ', quien reside junto a su grupo familiar ficticio', 'INFO_SOC': 'a fs. DEMO-11, ',
     'LOTE_MANZ': LOT, 'LOTE_MANZ_NOTIFICACION': 'lote DEMO-999 de la manzana FICCIÓN',
-    'MANIFESTACION': 'manifestó', 'N': '', 'NUMERO_EXPTE': CASE,  # N/S: singular
+    'MANIFESTACION': CONSENTS, 'N': '', 'NUMERO_EXPTE': CASE,  # N/S: singular
     'O_A_ADJ_GENERO': 'notificada', 'PADRON_MUNIC': 'PAD-FIC-000', 'PARTIDA_INM': 'PART-FIC-000',
-    'PLANO_NUM': 'PL-FIC-000', 'PLANO_OBJ': 'mensura ficticia', 'RESIDENCIA': 'residente',
-    'RESPONSABLE': 'Agente Ficción', 'S': '', 'SR_SRA_ADJ_GENERO': 'Señora', 'VECINAL': 'Barrio Imaginario',
+    'PLANO_NUM': 'PL-FIC-000', 'PLANO_OBJ': 'mensura ficticia', 'RESIDENCIA': RESIDENCE,
+    'RESPONSABLE': 'Agente Ficción', 'S': '', 'SR_SRA_ADJ_GENERO': TITLE, 'VECINAL': 'Barrio Imaginario',
 }
+
+ACTA_ENTRY = (
+    f'{CASE} — {VALUES["CARATULA_EXPTE"]}. Según el informe de regularización ficticio, {VALUES["ANTEC_INFO"]}. '
+    f'Se pretende la Regularización Dominial del inmueble identificado como {LOT}, de la vecinal denominada '
+    f'“{VALUES["VECINAL"]}”, con las medidas, superficie y linderos que surgen del plano de {VALUES["PLANO_OBJ"]} '
+    f'Nº {VALUES["PLANO_NUM"]}; se aconseja adjudicar dicho inmueble a favor de su actual ocupante, {ADJ_ID}, '
+    'para así, una vez cancelado el precio de venta, proceder al otorgamiento de la Escritura Pública '
+    f'traslativa de dominio. ({DRAFT})'
+)
 
 
 class ProofError(Exception):
@@ -85,7 +107,7 @@ def text_nodes(node):
             yield from text_nodes(child)
 
 
-def replace_markers(doc):
+def replace_markers(doc, values):
     changed = False
     for paragraph in doc.getElementsByTagNameNS(W, 'p'):
         nodes = list(text_nodes(paragraph))
@@ -99,11 +121,11 @@ def replace_markers(doc):
         # Work right-to-left so original offsets stay valid for earlier markers.
         for match in reversed(list(MARKER.finditer(''.join(original)))):
             key = match[1]
-            if key not in VALUES:
+            if key not in values:
                 raise ProofError(f'marcador sin valor sintético: {match[0]}')
             for i, (start, end) in enumerate(spans):
                 if start < end and start < match.end() and end > match.start():
-                    value = VALUES[key] if start <= match.start() else ''
+                    value = values[key] if start <= match.start() else ''
                     texts[i] = texts[i][:max(0, match.start() - start)] + value + texts[i][match.end() - start:]
         for node, old, new in zip(nodes, original, texts):
             if old == new:
@@ -118,17 +140,30 @@ def replace_markers(doc):
     return changed
 
 
-def add_paragraph(doc, body, before, content):
-    node = doc.createDocumentFragment()
-    for tag in ('p', 'r', 't'):
-        name = f'{body.prefix}:{tag}' if body.prefix else tag
-        child = doc.createElementNS(W, name)
-        node.appendChild(child)
-        if tag == 'p':
-            paragraph = child
-        node = child
-    node.appendChild(doc.createTextNode(content))
+def add_paragraph(doc, body, before, content, *, acta=False):
+    lead = ('<w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>'
+            '<w:jc w:val="both"/></w:pPr><w:r><w:rPr><w:b/></w:rPr><w:t>Expte:</w:t><w:tab/></w:r>') if acta else ''
+    node = parse_xml(f'<w:p xmlns:w="{W}">{lead}<w:r><w:t/></w:r></w:p>').documentElement
+    paragraph = doc.importNode(node, True)
+    paragraph.getElementsByTagNameNS(W, 't')[-1].appendChild(doc.createTextNode(content))
     body.insertBefore(paragraph, before)
+
+
+def define_acta_list(raw):
+    # The acta pilot already links an empty numbering part; only that draft needs a list definition.
+    doc = parse_xml(raw)
+    root = doc.documentElement
+    if (root.namespaceURI, root.localName) != (W, 'numbering') or next(elements(root), None) is not None:
+        raise ValueError('acta numbering')
+    definitions = parse_xml(
+        f'<w:numbering xmlns:w="{W}"><w:abstractNum xmlns:w="{W}" w:abstractNumId="0">'
+        '<w:lvl w:ilvl="0"><w:numFmt w:val="bullet"/><w:lvlText w:val="•"/><w:lvlJc w:val="left"/>'
+        '<w:pPr><w:ind w:left="720" w:hanging="360"/></w:pPr></w:lvl></w:abstractNum>'
+        f'<w:num xmlns:w="{W}" w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>'
+    ).documentElement
+    for node in elements(definitions):
+        root.appendChild(doc.importNode(node, True))
+    return doc.toxml(encoding='UTF-8')
 
 
 def validate_package(source):
@@ -164,23 +199,30 @@ def render(path, kind):
         if path.suffix.lower() != '.docx':
             raise ValueError('extension')
         buffer = BytesIO()
+        acta = kind == 'acta_consejo'
+        # The notification has its own separate title marker before the bare name.
+        values = dict(VALUES, ADJ_NyA=PERSON) if kind == 'notificacion' else VALUES
         with ZipFile(path) as source, ZipFile(buffer, 'w') as draft:
             validate_package(source)
+            if acta and NUMBERING not in source.namelist():
+                raise ValueError('missing acta numbering')
             draft.comment = source.comment
             for member in source.infolist():
                 raw = source.read(member)
-                if STORY.fullmatch(member.filename):
+                if acta and member.filename == NUMBERING:
+                    raw = define_acta_list(raw)
+                elif STORY.fullmatch(member.filename):
                     doc = parse_xml(raw)
-                    changed = replace_markers(doc)
+                    changed = replace_markers(doc, values)
                     if member.filename == MAIN:
                         root = doc.documentElement
                         bodies = [el for el in elements(root) if (el.namespaceURI, el.localName) == (W, 'body')]
                         if (root.namespaceURI, root.localName) != (W, 'document') or len(bodies) != 1:
                             raise ValueError('document body')
                         body = bodies[0]
-                        if kind == 'acta_consejo':
+                        if acta or kind == 'resolucion':
                             end = next((el for el in elements(body) if (el.namespaceURI, el.localName) == (W, 'sectPr')), None)
-                            add_paragraph(doc, body, end, f'{LABEL} — {LOT}')
+                            add_paragraph(doc, body, end, ACTA_ENTRY if acta else LABEL, acta=acta)
                         else:
                             add_paragraph(doc, body, body.firstChild, LABEL)
                         changed = True
