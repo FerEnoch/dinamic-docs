@@ -1,0 +1,479 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RD · Nuevo expediente — Prototipo</title>
+<style>
+  :root {
+    color-scheme: light;
+    --ink: #162f2b; --muted: #475d56; --accent: #115b48; --accent-hover: #0a4838;
+    --paper: #fff; --background: #f2f5ee; --tint: #e7f2eb; --line: #cdd9d2;
+    --control: #758b81; --rail: #172e29; --rail-text: #d5e5dc; --focus: #8d4715;
+    --radius: 12px; --radius-lg: 16px;
+    --shadow-sm: 0 1px 2px rgba(22, 47, 43, .08), 0 2px 8px rgba(22, 47, 43, .07);
+    --shadow-md: 0 2px 4px rgba(22, 47, 43, .09), 0 10px 28px rgba(22, 47, 43, .12);
+    --shadow-bar: 0 2px 12px rgba(0, 0, 0, .30);
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--background); color: var(--ink); font: 1rem/1.5 'Segoe UI', system-ui, sans-serif; }
+  html { scroll-padding-block-start: 8.75rem; }
+  button, input, select, textarea { font: inherit; }
+  button { cursor: pointer; }
+  :focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+  .topbar { position: sticky; top: 0; z-index: 2; background: var(--rail); color: var(--rail-text); border-bottom: 1px solid var(--control); box-shadow: var(--shadow-bar); }
+  .bar-inner { width: min(100%, 76rem); margin-inline: auto; padding: .65rem clamp(.75rem, 4vw, 3rem); display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: center; gap: clamp(.5rem, 4vw, 3rem); }
+  .brand { display: flex; gap: .65rem; align-items: center; font-weight: 700; color: var(--paper); }
+  .mark { padding: .25rem .5rem; border-radius: 7px; background: #f0e0b9; color: var(--rail); }
+  .steps { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .2rem; }
+  .steps li { min-width: 0; display: flex; justify-content: center; align-items: center; gap: .45rem; padding: .45rem .15rem; border-radius: 7px; font-size: .875rem; }
+  .steps li[aria-current="step"] { background: var(--paper); color: var(--ink); font-weight: 750; box-shadow: var(--shadow-sm); }
+  .number { flex: 0 0 auto; width: 1.5rem; aspect-ratio: 1; border: 1px solid currentColor; border-radius: 50%; display: grid; place-items: center; font-size: .76rem; }
+  main { width: min(100%, 70rem); margin-inline: auto; padding: clamp(1rem, 4vw, 3rem); }
+  .overline { font-size: .75rem; text-transform: uppercase; letter-spacing: .11em; font-weight: 750; }
+  .intro { margin: 1.7rem 0; }
+  h1, h2, h3, p { margin: 0; }
+  h1 { font-size: clamp(1.85rem, 3vw, 2.65rem); line-height: 1.16; letter-spacing: -.035em; margin: .25rem 0 .55rem; }
+  h2 { font-size: 1.35rem; line-height: 1.25; }
+  h3 { font-size: 1rem; }
+  .muted, .intro p, .section-copy { color: var(--muted); }
+  .workspace { display: grid; gap: 1rem; }
+  .panel, .context { min-width: 0; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--paper); padding: clamp(1.1rem, 2.4vw, 2.1rem); box-shadow: var(--shadow-md); }
+  .context { background: var(--paper); }
+  section[data-step="1"].panel { background: transparent; border: 0; box-shadow: none; padding: 0; }
+  .context .files { display: flex; flex-wrap: wrap; gap: .5rem 1.45rem; }
+  .context .files li { padding-block: .2rem; border: 0; }
+  .section-copy { margin: .4rem 0 1.1rem; }
+  .actions { display: flex; align-items: center; flex-wrap: wrap; gap: .65rem; margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+  .button { border: 1px solid var(--accent); border-radius: 10px; min-height: 44px; padding: .6rem 1.15rem; color: var(--paper); background: var(--accent); font-weight: 650; box-shadow: 0 1px 3px rgba(10, 72, 56, .35); }
+  .button:hover { background: var(--accent-hover); }
+  .secondary { background: var(--paper); color: var(--accent); }
+  .secondary:hover { background: var(--tint); }
+  .note { font-size: .86rem; color: var(--muted); margin-top: .8rem; }
+  fieldset { padding: 0; border: 0; margin: 0; min-width: 0; }
+  legend { font-size: .88rem; font-weight: 700; padding: 0; margin-bottom: .5rem; }
+  .choice { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .7rem; align-items: start; padding: 1rem 1.05rem; margin-bottom: .75rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); box-shadow: var(--shadow-sm); cursor: pointer; }
+  .choice:hover { box-shadow: var(--shadow-md); }
+  .choice:has(:checked) { border-color: var(--accent); background: var(--tint); }
+  input[type="radio"] { width: 1.1rem; height: 1.1rem; margin: .22rem 0 0; accent-color: var(--accent); }
+  .choice strong, .choice small { display: block; }
+  .choice small { color: var(--muted); }
+  .form-title-row { display: flex; justify-content: space-between; align-items: start; flex-wrap: wrap; gap: .65rem 1.5rem; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: var(--shadow-sm); padding: 1rem 1.25rem; }
+  .form-title-row .section-copy { margin-bottom: 0; }
+  .form-nav { margin: 0 0 1rem; padding: .9rem 1.1rem; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-sm); }
+  .form-nav ol { list-style: none; padding: 0; margin: .25rem 0 0; display: flex; flex-wrap: wrap; gap: .05rem .9rem; }
+  .form-nav button { background: none; color: var(--accent); border: 0; padding: .35rem .12rem; font-weight: 650; text-align: left; text-decoration: underline; text-underline-offset: .18em; min-height: 34px; }
+  .metadata { display: flex; flex-wrap: wrap; gap: .3rem 1.25rem; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-sm); padding: .8rem 1.1rem; }
+  .metadata p { flex: 1 1 14rem; }
+  .form-group { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: var(--shadow-sm); padding: clamp(1rem, 2vw, 1.6rem); margin-bottom: 1rem; }
+  .form-group:last-child { margin-bottom: 0; }
+  .form-group h3 { font-size: 1.15rem; margin: 0 0 1rem; }
+  .fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.2rem 1.45rem; align-items: start; }
+  .field { display: grid; min-width: 0; gap: .35rem; align-content: start; }
+  .field label { font-weight: 650; }
+  .full { grid-column: 1 / -1; }
+  .fields input, .fields select, .fields textarea { width: 100%; min-height: 44px; border: 1px solid var(--control); border-radius: 10px; background: var(--paper); color: var(--ink); padding: .55rem .7rem; box-shadow: inset 0 1px 2px rgba(22, 47, 43, .06); }
+  .fields textarea { min-height: 5.5rem; resize: vertical; }
+  .fields :disabled { background: var(--background); cursor: not-allowed; opacity: 1; }
+  .field-help, .field-state { font-size: .9rem; color: var(--muted); overflow-wrap: anywhere; }
+  .field-help { white-space: pre-wrap; }
+  .field-help.formulas { padding: .8rem .95rem; background: var(--tint); border-left: 3px solid var(--accent); border-radius: 0 10px 10px 0; box-shadow: var(--shadow-sm); }
+  .field-state { font-weight: 650; }
+  .required-tag { margin-inline-start: .35rem; font-weight: 500; font-size: .82rem; color: var(--muted); }
+  .review-group { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-sm); padding: .9rem 1.1rem; margin-bottom: .8rem; }
+  .review-group summary { cursor: pointer; font-weight: 650; }
+  .review-group dl { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); }
+  .review-group dd { white-space: pre-wrap; }
+  .files { margin: .75rem 0; padding: 0; list-style: none; }
+  .files li { padding: .55rem 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+  .result-list li { display: flex; justify-content: space-between; gap: .5rem; flex-wrap: wrap; }
+  .format { font-size: .82rem; color: var(--muted); }
+  .registry { margin-top: 1rem; padding-top: .7rem; border-top: 1px solid var(--line); }
+  .registry p { font-size: .92rem; margin-top: .35rem; }
+  dl { margin: 1rem 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .35rem 1rem; }
+  dt { font-weight: 650; }
+  dd { margin: 0; overflow-wrap: anywhere; }
+  .destination { display: block; margin-top: .45rem; padding: .7rem .9rem; background: var(--tint); border-radius: 10px; box-shadow: var(--shadow-sm); overflow-wrap: anywhere; }
+  .notice { background: var(--tint); border-left: 4px solid var(--accent); border-radius: 0 10px 10px 0; box-shadow: var(--shadow-sm); padding: .85rem 1.05rem; }
+  [tabindex="-1"]:focus-visible { outline-offset: 5px; }
+  @media (max-width: 50rem) { .bar-inner { grid-template-columns: minmax(0, 1fr); gap: .45rem; } }
+  @media (max-width: 40rem) { .fields, .review-group dl { grid-template-columns: minmax(0, 1fr); } .review-group dd { margin-bottom: .4rem; } }
+  @media (max-width: 30rem) { .steps li { flex-direction: column; gap: .12rem; font-size: .8rem; } }
+  @media (max-width: 24rem) { dl { grid-template-columns: minmax(0, 1fr); } dd { margin-bottom: .4rem; } }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="bar-inner">
+    <div class="brand"><span class="mark" aria-hidden="true">RD</span><span>Documentos dinámicos</span></div>
+    <nav aria-label="Pasos del expediente">
+      <ol class="steps">
+        <li aria-current="step"><span class="number" aria-hidden="true">1</span> Trámite</li>
+        <li><span class="number" aria-hidden="true">2</span> Datos</li>
+        <li><span class="number" aria-hidden="true">3</span> Revisión</li>
+        <li><span class="number" aria-hidden="true">4</span> Resultado</li>
+      </ol>
+    </nav>
+  </div>
+</header>
+  <main>
+    <div class="intro">
+      <div class="overline">Regularización dominial · Prototipo</div>
+      <h1 id="page-title" tabindex="-1">Elegir trámite</h1>
+      <p id="intro-copy">Seleccioná el procedimiento para ver qué documentos se preparan.</p>
+    </div>
+    <div class="workspace">
+      <section class="panel" data-step="0" aria-labelledby="choose-title">
+        <h2 id="choose-title">Tipo de trámite</h2>
+        <p class="section-copy">Cada opción prepara un juego distinto de borradores.</p>
+        <fieldset>
+          <legend data-source-column="D">Procedimiento a aplicar</legend>
+          <label class="choice"><input type="radio" name="procedure" value="adjudicacion" checked><span><strong>Adjudicación</strong><small>Incluye notificación, entrada al acta y fila de resumen.</small></span></label>
+          <label class="choice"><input type="radio" name="procedure" value="escrituracion"><span><strong>Escrituración</strong><small>No genera notificación ni actualiza el acta o el resumen.</small></span></label>
+        </fieldset>
+        <div class="actions"><button class="button" type="button" data-go="1">Continuar a datos</button></div>
+      </section>
+      <section class="panel" data-step="1" aria-labelledby="form-title" hidden>
+        <div class="form-title-row">
+          <div>
+            <h2 id="form-title">Formulario del expediente</h2>
+            <p class="section-copy">Preguntas e indicaciones de la planilla original. Usá solo datos ficticios.</p>
+          </div>
+          <button type="button" class="button secondary" id="sample">Completar con un ejemplo ficticio</button>
+        </div>
+        <p class="note" id="sample-note" role="status"></p>
+        <div class="metadata note">
+          <p><strong>Trámite:</strong> <span id="data-procedure"></span></p>
+          <p><strong data-source-column="A">Marca temporal</strong> · Automática al registrar; la demo no registra nada.</p>
+        </div>
+        <nav class="form-nav" aria-label="Secciones del formulario">
+          <span class="overline">Ir a la sección</span>
+          <ol id="group-links"></ol>
+        </nav>
+        <form id="case-form" autocomplete="off">
+          <div id="field-groups"></div>
+          <div class="actions"><button class="button secondary" type="button" data-go="0">Volver</button><button class="button" type="button" id="review">Revisar expediente</button></div>
+        </form>
+      </section>
+      <section class="panel" data-step="2" aria-labelledby="review-title" hidden>
+        <h2 id="review-title">Antes de generar</h2>
+        <p class="section-copy">Confirmá los datos y las salidas previstas.</p>
+        <dl>
+          <dt>Trámite</dt><dd id="review-procedure"></dd>
+          <dt>Expediente</dt><dd id="review-number"></dd>
+          <dt>Responsable</dt><dd id="review-owner"></dd>
+        </dl>
+        <div id="review-groups"></div>
+        <h3>Destino local de ejemplo</h3>
+        <code class="destination">C:\RD\Expedientes\<span id="review-folder"></span></code>
+        <div class="actions"><button type="button" class="button secondary" data-go="1">Corregir datos</button><button type="button" class="button" data-go="3">Simular generación</button></div>
+      </section>
+      <section class="panel" data-step="3" aria-labelledby="result-title" hidden>
+        <h2 id="result-title">Resultado simulado</h2>
+        <p class="section-copy" id="result-case"></p>
+        <h3>Archivos del expediente</h3>
+        <ul class="files result-list" id="result-docs"></ul>
+        <h3>Registro histórico</h3>
+        <p class="section-copy">La app guardaría este registro local junto con los borradores.</p>
+        <dl>
+          <dt>Trámite</dt><dd id="record-procedure"></dd>
+          <dt>Expediente</dt><dd id="record-number"></dd>
+          <dt>Responsable</dt><dd id="record-owner"></dd>
+          <dt>Generado</dt><dd id="record-date"></dd>
+          <dt>Documentos</dt><dd id="record-docs"></dd>
+        </dl>
+        <p class="notice">En la app, revisarías los borradores en LibreOffice Writer. Esta demo no creó archivos ni guardó datos.</p>
+        <div class="actions"><button type="button" class="button secondary" data-go="2">Volver a la revisión</button><button type="button" class="button" id="restart">Nuevo expediente de demo</button></div>
+      </section>
+      <section class="context" id="output-panel" aria-labelledby="output-title">
+        <div class="overline">Por expediente</div>
+        <h2 id="output-title">Qué se genera</h2>
+        <div id="output-status" aria-live="polite">
+          <ul class="files" id="expected-docs"><li>Informe</li><li>Resolución</li><li>Notificación</li><li>APPE</li></ul>
+          <div class="registry"><h3>Acta y registro</h3><p id="registry-copy">Una entrada en el Acta de Consejo y un registro histórico local.</p></div>
+        </div>
+        <p class="note">Borradores para revisión en LibreOffice.</p>
+      </section>
+    </div>
+  </main>
+<script>
+  // Original labels and guidance, read only from row 1 of the local workbook.
+  const sheetHeaders = {
+    "A": "Marca temporal",
+    "B": "Número de expediente (completo)\n\n[ DE-0448-00611753-5 (VS) ]\n[ DE-0963-01416494-1 (NI) ]",
+    "C": "Carátula del expediente",
+    "D": "Procedimiento a aplicar",
+    "E": "Ingresar el informe de acuerdo a la siguientes fórmulas:\n\n[ No se registran antecedentes de adjudicación ]\n[ Se encuentra adjudicado por la Municipalidad de Santa Fe mediante Resolución S.F.H./Decreto D.M.M. Nº 0001/2020 ]\n[ Se encuentra adjudicado por la Municipalidad de Santa Fe mediante boleto de compraventa de fecha 12 de agosto de 2000 ]\n[ Se encuentra vigente la Resolución I.M.V. Nº 0001/1999, mediante la cual la Municipalidad de Santa Fe dispuso la rescisión administrativa de la anterior adjudicación ]\n[ Se encuentra vigente el Decreto D.E.M. Nº 757/1999, mediante el cual la Municipalidad de Santa Fe dispuso el otorgamiento de Escritura Pública ]\n\n- Para casos de cambio de plano de mensura:\n[ Se encuentra adjudicado por la Municipalidad de Santa Fe como lote Nº ... de igual manzana/la manzana Nº ..., según plano Nº ..., mediante boleto de compraventa de fecha ...]\n[ Se encuentra adjudicado por la Municipalidad de Santa Fe como lote Nº ... por anteproyecto de plano de mensura confeccionado por ... en el año ...., mediante Decreto D.M.M. Nº .../... ]",
+    "F": "Fs. en que se adjunta el informe de antecedentes.",
+    "G": "DOCUMENTACIÓN\nFs. en las que se adjunta la documentación antecedente (ej: el boleto, Resolución, etc...).",
+    "H": "DATOS DEL ADJUDICATARIO ANTERIOR\nNombre, apellido, y tipo y número de documento.\n\nEn el caso de solo Adjudicación (sin rescisión), no completar.\nEn el caso de Escriturar, Redeterminar el precio, o tenerlo por cancelado, completar igual (aunque sigan viviendo las mismas personas en el inmueble).",
+    "I": "DATOS DEL PAGO\nIndique cuánto abonó el adjudicatario.\n\nSi como antecedente hay una Resolución o Decreto de Escrituración, pasar al siguiente campo.\nSi se adjunta documentación específica (por ej. Decreto o Resolución de cancelación de deuda), indicar las fs. correspondientes.",
+    "J": "Solo llenar si se va a Redeterminar el precio, o tenerlo por cancelado:\n\nPrecio efectivamente abonado por el adjudicatario.\n[ $dígitos (PESOS NÚMEROS EN LETRAS con centavos/100) ]",
+    "K": "Solo llenar si se va a Redeterminar el precio :\n\nMonto al cual se va a redeterminar el precio.\n[ $dígitos (PESOS NÚMEROS EN LETRAS con centavos/100) ]",
+    "L": "Vecinal.",
+    "M": "Número de lote y de manzana.\n\nTener en cuenta si hay pasillo en condominio.",
+    "N": "Número de plano de mensura.",
+    "O": "Objeto del plano de acuerdo a su carátula",
+    "P": "Número de padrón municipal",
+    "Q": "Número de partida inmobiliaria provincial",
+    "R": "Avalúo fiscal provincial.",
+    "S": "Dominio",
+    "T": "Fs. correspondientes a los informes catastrales GEO y SCIT ",
+    "U": "¿Cuantas personas resultarán beneficiarios?",
+    "V": "Género de redacción para los documentos.",
+    "W": "BENEFICIARIO/A/S\nNombre/s y apellido/s.\n\nSi solo se rescinde, llenar este campo y pasar a la siguiente página.",
+    "X": "Número/s de documento/s.\n\n Si son 2, mantener la correspondencia de orden con el item anterior, separando con \"y\". ",
+    "Y": "Número de CUIL. \n\nSi son 2, mantener la correspondencia de orden, separando con \"y\". ",
+    "Z": "Apellido/s materno/s.",
+    "AA": "Estado/s civil/es.\n\nSi son 2, mantener la correspondencia de orden, separando con \"y\".",
+    "AB": "¿El/los beneficiario/s viven junto a su grupo familiar?",
+    "AC": "CONFORMIDADES \n¿Alguna persona debe firmar conformidad (y esta debe ser agregada al informe)?",
+    "AD": "¿Cuántas personas deben firman la conformidad?",
+    "AE": "Nombre y apellido, tipo y número de documento de la/s persona/s que firma/n conformidad.",
+    "AF": "Fs. donde se adjunta la conformidad firmada.",
+    "AG": "Fecha de la última constatación realizada.\n\n Completar aunque no se vaya a adjudicar",
+    "AH": "Fs. donde se adjunta la última constatación.",
+    "AI": "Fs. donde se adjuntan las constataciones anteriores (si hay).",
+    "AJ": "Fs. donde se adjunta la documentación que acredita la posesión efectiva del inmueble (que no sean constataciones anteriores).",
+    "AK": "Fs. en la que se adjunta el informe social escrito (si hay).",
+    "AL": "Fs. donde se adjuntan las planillas sociales. ",
+    "AM": "Fs. donde se adjunta croquis de la vivienda (si hay)",
+    "AN": "Fs. donde se adjuntan las declaraciones juradas del/los beneficiario/s.",
+    "AO": "Fs. donde se adjunta el informe negativo de propietario (SCIT) y demás documentación al respecto.",
+    "AP": "Coloca tus iniciales",
+    "AQ": "Precio efectivamente abonado por el adjudicatario.\n\nSolo llenar si se va a Redeterminar el precio, o tenerlo por cancelado.  \nSi no existe ningún pago, dejar en blanco.",
+    "AR": "Monto al cual se va a redeterminar el precio.\n\nSolo llenar si se va a Redeterminar el precio.",
+    "AS": "Dirección de correo electrónico"
+  };
+  const groups = [
+    {id: 'expediente', title: 'Expediente y responsable', columns: ['B','C','AP']},
+    {id: 'antecedentes', title: 'Antecedentes y pagos', columns: ['E','F','G','H','I']},
+    {id: 'inmueble', title: 'Datos del inmueble', columns: ['L','M','N','O','P','Q','R','S','T']},
+    {id: 'beneficiarios', title: 'Beneficiarios y grupo familiar', columns: ['U','V','W','X','Y','Z','AA','AB']},
+    {id: 'conformidades', title: 'Conformidades', columns: ['AC','AD','AE','AF']},
+    {id: 'constataciones', title: 'Constataciones y documentación social', columns: ['AG','AH','AI','AJ','AK','AL','AM','AN','AO']},
+    {id: 'no-aplican', title: 'Campos originales que no se usan en este piloto', columns: ['J','K','AQ','AR']}
+  ];
+  const multiline = new Set(['E','H','I','O','S','AE']);
+  const wide = new Set(['C','E','H','I','O','S','W','AE','AJ','AO']);
+  const required = new Set(['B','C','M','U','V','W','AP']);
+  const numeric = new Set(['U','AD']);
+  const options = {V: ['Femenino', 'Masculino'], AB: ['Sí', 'No'], AC: ['Sí', 'No']};
+  const procedures = {
+    adjudicacion: {title: 'Adjudicación', docs: ['Informe', 'Resolución', 'Notificación', 'APPE'], registry: 'Una entrada en el Acta de Consejo y un registro histórico local.'},
+    escrituracion: {title: 'Escrituración', docs: ['Informe', 'Resolución', 'APPE'], registry: 'Sin entrada en el acta; se guarda el registro histórico local.'}
+  };
+  const stages = [
+    ['Elegir trámite', 'Seleccioná el procedimiento para ver qué documentos se preparan.'],
+    ['Cargar expediente', 'Completá los datos del trámite. No necesitás conexión para este flujo.'],
+    ['Revisar expediente', 'Verificá el expediente antes de generar los borradores.'],
+    ['Consultar resultado', 'Así se vería la entrega de documentos en la aplicación.']
+  ];
+  const byId = id => document.getElementById(id);
+  const form = byId('case-form');
+  const currentProcedure = () => document.querySelector('input[name="procedure"]:checked').value;
+  const control = column => byId(`field-${column}`);
+  const valueOf = column => control(column).value.trim();
+  const put = (id, text) => { byId(id).textContent = text; };
+
+  function make(tag, text = '', className = '') {
+    const element = document.createElement(tag);
+    element.textContent = text;
+    if (className) element.className = className;
+    return element;
+  }
+
+  function renderForm() {
+    for (const group of groups) {
+      const anchor = `group-${group.id}`;
+      const section = make('section', '', 'form-group');
+      section.id = anchor;
+      const title = make('h3', group.title);
+      title.id = `${anchor}-title`;
+      title.tabIndex = -1;
+      section.setAttribute('aria-labelledby', title.id);
+      const grid = make('div', '', 'fields');
+      for (const column of group.columns) {
+        const [prompt, ...details] = sheetHeaders[column].split('\n');
+        const guidance = details.join('\n').trim();
+        const field = make('div', '', wide.has(column) ? 'field full' : 'field');
+        field.dataset.sourceColumn = column;
+        const label = make('label');
+        label.htmlFor = `field-${column}`;
+        label.append(make('span', prompt.trim(), 'field-label-text'));
+        if (required.has(column)) label.append(make('span', 'Obligatorio', 'required-tag'));
+        field.append(label);
+        const descriptions = [];
+        if (guidance) {
+          const help = make('p', guidance, column === 'E' ? 'field-help formulas' : 'field-help');
+          help.id = `help-${column}`;
+          descriptions.push(help.id);
+          field.append(help);
+        }
+        const state = make('p', '', 'field-state');
+        state.id = `state-${column}`;
+        state.hidden = true;
+        field.append(state);
+        const input = make(options[column] ? 'select' : multiline.has(column) ? 'textarea' : 'input');
+        input.id = label.htmlFor;
+        input.name = column;
+        if (options[column]) {
+          const empty = make('option', 'Seleccioná una opción');
+          empty.value = '';
+          input.append(empty, ...options[column].map(value => make('option', value)));
+        } else if (input.tagName === 'INPUT') {
+          input.type = numeric.has(column) ? 'number' : column === 'AG' ? 'date' : 'text';
+          if (numeric.has(column)) input.min = '1';
+        }
+        input.required = required.has(column);
+        if (descriptions.length) input.setAttribute('aria-describedby', descriptions.join(' '));
+        field.append(input);
+        grid.append(field);
+      }
+      section.append(title, grid);
+      byId('field-groups').append(section);
+      const link = make('button', group.title);
+      link.type = 'button';
+      link.addEventListener('click', () => {
+        title.focus({preventScroll: true});
+        section.scrollIntoView({block: 'start'});
+      });
+      const item = make('li');
+      item.append(link);
+      byId('group-links').append(item);
+    }
+  }
+
+  function setAvailability(column, reason) {
+    const input = control(column);
+    const state = byId(`state-${column}`);
+    state.textContent = reason;
+    state.hidden = !reason;
+    input.disabled = Boolean(reason);
+    const descriptions = [byId(`help-${column}`)?.id, reason && state.id].filter(Boolean);
+    if (descriptions.length) input.setAttribute('aria-describedby', descriptions.join(' '));
+    else input.removeAttribute('aria-describedby');
+  }
+
+  function updateAvailability() {
+    setAvailability('H', currentProcedure() === 'adjudicacion' ? 'No aplica en Adjudicación sin rescisión.' : '');
+    for (const column of ['AD','AE','AF']) setAvailability(column, valueOf('AC') === 'Sí' ? '' : 'Se habilita si alguien debe firmar conformidad.');
+    for (const column of ['J','K','AQ','AR']) setAvailability(column, 'No aplica a los dos trámites del piloto.');
+  }
+
+  const reviewLabels = {AP: 'Iniciales'};
+
+  function renderReview() {
+    const sections = groups.flatMap(group => {
+      const active = group.columns.filter(column => !control(column).disabled);
+      if (!active.length) return [];
+      const details = make('details', '', 'review-group');
+      details.open = group.id === 'expediente';
+      const fields = make('dl');
+      for (const column of active) fields.append(make('dt', reviewLabels[column] || sheetHeaders[column].split('\n')[0].trim()), make('dd', valueOf(column) || 'No informado'));
+      details.append(make('summary', group.title), fields);
+      return [details];
+    });
+    byId('review-groups').replaceChildren(...sections);
+  }
+
+  function renderFiles(id, labels, withExtension) {
+    byId(id).replaceChildren(...labels.map(label => {
+      const item = document.createElement('li');
+      item.textContent = label;
+      if (withExtension) {
+        const extension = document.createElement('span');
+        extension.className = 'format';
+        extension.textContent = '.docx';
+        item.append(extension);
+      }
+      return item;
+    }));
+  }
+
+  function selectProcedure() {
+    const key = currentProcedure();
+    const procedure = procedures[key];
+    updateAvailability();
+    put('data-procedure', procedure.title);
+    renderFiles('expected-docs', procedure.docs, false);
+    put('registry-copy', procedure.registry);
+  }
+
+  function go(step) {
+    const procedure = procedures[currentProcedure()];
+    if (step === 2) {
+      put('review-procedure', procedure.title);
+      put('review-number', valueOf('B'));
+      put('review-owner', valueOf('AP'));
+      put('review-folder', valueOf('B'));
+      renderReview();
+    }
+    if (step === 3) {
+      put('result-case', `${procedure.title} · ${valueOf('B')}`);
+      renderFiles('result-docs', procedure.docs, true);
+      put('record-procedure', procedure.title);
+      put('record-number', valueOf('B'));
+      put('record-owner', valueOf('AP'));
+      put('record-date', new Date().toLocaleString('es-AR', {dateStyle: 'medium', timeStyle: 'short'}));
+      put('record-docs', procedure.docs.join(', '));
+    }
+    document.querySelectorAll('[data-step]').forEach(panel => { panel.hidden = Number(panel.dataset.step) !== step; });
+    document.querySelectorAll('.steps li').forEach((entry, index) => {
+      if (index === step) entry.setAttribute('aria-current', 'step');
+      else entry.removeAttribute('aria-current');
+    });
+    byId('output-panel').hidden = step === 1;
+    byId('expected-docs').hidden = step === 3;
+    put('output-title', step === 3 ? 'Registro del responsable' : 'Qué se genera');
+    put('page-title', stages[step][0]);
+    put('intro-copy', stages[step][1]);
+    window.scrollTo(0, 0);
+    byId('page-title').focus({preventScroll: true});
+  }
+
+  document.querySelectorAll('input[name="procedure"]').forEach(input => input.addEventListener('change', selectProcedure));
+  document.querySelectorAll('[data-go]').forEach(button => button.addEventListener('click', () => go(Number(button.dataset.go))));
+  function review() {
+    // The design canvas blocks form submission; validation stays local.
+    if (form.reportValidity()) go(2);
+  }
+  byId('review').addEventListener('click', review);
+  form.addEventListener('keydown', event => {
+    if (event.key === 'Enter' && !event.isComposing && event.target instanceof HTMLInputElement && event.target.type === 'text') {
+      event.preventDefault();
+      review();
+    }
+  });
+  byId('sample').addEventListener('click', () => {
+    const escrituracion = currentProcedure() === 'escrituracion';
+    const examples = {
+      B: 'DE-DEMO-0001', C: 'Regularización dominial · lote de prueba', AP: 'RD',
+      E: escrituracion ? 'Se encuentra adjudicado mediante Resolución DEMO 01/2025 (simulada).' : 'No se registran antecedentes de adjudicación.',
+      F: '2', G: '3–4', H: 'Persona anterior de prueba · Documento DEMO-00', I: 'Sin pagos registrados en este ejemplo.',
+      L: 'Vecinal de prueba', M: 'Lote 12 · Manzana 5', N: 'Plano DEMO-012', O: 'Mensura de lote de prueba',
+      P: 'PADRÓN-DEMO', Q: 'PARTIDA-DEMO', R: '$0,00 (simulado)', S: 'Dominio de prueba · inscripción DEMO', T: '7–8',
+      U: '1', V: 'Femenino', W: 'Persona beneficiaria de prueba', X: 'DOCUMENTO-DEMO', Y: 'CUIL-DEMO',
+      Z: 'Apellido de prueba', AA: 'Soltera', AB: 'Sí', AC: 'No',
+      AG: '2025-03-12', AH: '9', AI: '10', AJ: '11–12', AK: '13', AL: '14', AM: '15', AN: '16', AO: '17–18'
+    };
+    for (const [column, sample] of Object.entries(examples)) {
+      if (!control(column).disabled && !valueOf(column)) control(column).value = sample;
+    }
+    updateAvailability();
+    put('sample-note', 'Ejemplo cargado en los campos vacíos; se conservaron los datos ya ingresados.');
+  });
+  byId('restart').addEventListener('click', () => {
+    form.reset();
+    put('sample-note', '');
+    document.querySelector('input[value="adjudicacion"]').checked = true;
+    selectProcedure();
+    go(0);
+  });
+  renderForm();
+  control('AC').addEventListener('change', updateAvailability);
+  selectProcedure();
+</script>
+</body>
+</html>

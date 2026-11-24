@@ -1,0 +1,13 @@
+{
+  "title": "RD · Documentos dinámicos",
+  "brief": "Piloto local para Windows: Adjudicación y Escrituración, con formulario completo de la planilla original y resultados para revisar en LibreOffice.",
+  "artboards": [
+    {
+      "file": "01-expediente.html",
+      "title": "Nuevo expediente · formulario guiado",
+      "tradeoff": "Tarjetas con sombra sutil y barra superior fija; formulario completo por secciones con toda la ayuda visible, sin estética de formulario plano.",
+      "width": 1440,
+      "height": 900
+    }
+  ]
+}

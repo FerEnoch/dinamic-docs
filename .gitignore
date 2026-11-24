@@ -1,0 +1,10 @@
+# Copias de Drive e insumos locales que aún no se revisaron para versionar.
+/_sistema/
+/planilla/
+/DRIVE-MANIFEST.json
+/form-RAI.json
+/plantillas-piloto.json
+/script-v1/main_env.gs
+
+# Export de comentarios de revisión del prototipo.
+/design/windows-pilot/comments.json
