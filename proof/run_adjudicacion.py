@@ -1,9 +1,11 @@
 """Offline, synthetic structural proof for one Adjudicación case."""
 import argparse
+from hashlib import sha256
 from io import BytesIO
 import json
 from pathlib import Path
 import re
+from stat import S_ISREG
 import sys
 from xml.dom import Node, minidom
 from xml.parsers.expat import ExpatError
@@ -24,7 +26,6 @@ LOT = 'lote DEMO-999, manzana FICCIÓN'
 KINDS = ('informe', 'resolucion', 'notificacion', 'appe')
 ACTA = 'acta_consejo.docx'
 HISTORY = 'historial.json'
-RECORD = (json.dumps({CASE: {'estado': DRAFT}}, ensure_ascii=False, indent=2) + '\n').encode()
 CATALOG = Path(__file__).resolve().parents[1] / 'plantillas-piloto.json'
 W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
 XML = 'http://www.w3.org/XML/1998/namespace'
@@ -36,6 +37,7 @@ NUMBERING = 'word/numbering.xml'
 DOCX_TYPE = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml'
 STORY = re.compile(r'word/(?:document|header[0-9]+|footer[0-9]+|footnotes|endnotes)\.xml')
 MARKER = re.compile(r'\{([A-Za-z][A-Za-z0-9_-]*)\}')
+MACRO_ERROR = 'contenido habilitado para macros; guardá una copia .docx sin macros'
 # The 48 pilot markers are explicit; clauses own the delimiters absent from the models.
 VALUES = {
     'ACRED_POSESION_DOCUMENTACION': ' y demás documentación adjunta a fs. DEMO-13',
@@ -122,7 +124,7 @@ def replace_markers(doc, values):
         for match in reversed(list(MARKER.finditer(''.join(original)))):
             key = match[1]
             if key not in values:
-                raise ProofError(f'marcador sin valor sintético: {match[0]}')
+                raise ProofError(f'marcador desconocido {match[0]}; restaurá el token exacto del modelo')
             for i, (start, end) in enumerate(spans):
                 if start < end and start < match.end() and end > match.start():
                     value = values[key] if start <= match.start() else ''
@@ -170,10 +172,11 @@ def validate_package(source):
     names = source.namelist()
     types = parse_xml(source.read('[Content_Types].xml')).documentElement
     overrides = {el.getAttribute('PartName'): el.getAttribute('ContentType') for el in elements(types)}
-    if (len(names) != len(set(names)) or types.namespaceURI != CT or types.localName != 'Types'
-            or overrides.get('/' + MAIN) != DOCX_TYPE
-            or any('vba' in name.lower() for name in names)
+    if (any('vba' in name.lower() for name in names)
             or any(re.search('vba|macroenabled', el.getAttribute('ContentType'), re.I) for el in elements(types))):
+        raise ProofError(MACRO_ERROR)
+    if (len(names) != len(set(names)) or types.namespaceURI != CT or types.localName != 'Types'
+            or overrides.get('/' + MAIN) != DOCX_TYPE):
         raise ValueError('content types')
     main_targets = []
     for name in names:
@@ -184,10 +187,10 @@ def validate_package(source):
             raise ValueError('relationships')
         for relation in elements(root):
             kind, target = relation.getAttribute('Type'), relation.getAttribute('Target')
-            if relation.getAttribute('TargetMode').lower() == 'external' or re.match(r'//|[\w+.-]+:', target):
-                raise ProofError('relaciones externas no permitidas')
+            if relation.getAttribute('TargetMode').strip().lower() == 'external' or re.match(r'//|[\w+.-]+:', target.strip()):
+                raise ProofError('relación externa no permitida; quitá el vínculo externo en Writer')
             if 'vba' in kind.lower():
-                raise ValueError('macro relationship')
+                raise ProofError(MACRO_ERROR)
             if name == '_rels/.rels' and kind == OFFICE_DOCUMENT:
                 main_targets.append(target.lstrip('/'))
     if main_targets != [MAIN]:
@@ -197,12 +200,15 @@ def validate_package(source):
 def render(path, kind):
     try:
         if path.suffix.lower() != '.docx':
-            raise ValueError('extension')
+            raise ProofError('extensión distinta de .docx; guardá la plantilla como .docx en Writer')
+        if not S_ISREG(path.stat().st_mode):
+            raise ValueError('not a regular file')
+        template_bytes = path.read_bytes()
         buffer = BytesIO()
         acta = kind == 'acta_consejo'
         # The notification has its own separate title marker before the bare name.
         values = dict(VALUES, ADJ_NyA=PERSON) if kind == 'notificacion' else VALUES
-        with ZipFile(path) as source, ZipFile(buffer, 'w') as draft:
+        with ZipFile(BytesIO(template_bytes)) as source, ZipFile(buffer, 'w') as draft:
             validate_package(source)
             if acta and NUMBERING not in source.namelist():
                 raise ValueError('missing acta numbering')
@@ -231,13 +237,11 @@ def render(path, kind):
                 draft.writestr(member, raw)
             if MAIN not in source.namelist():
                 raise ValueError('missing main part')
-        return buffer.getvalue()
-    except ProofError as error:
-        raise ProofError(f'{kind}: {error}') from None
-    except (OSError, BadZipFile, CompressionError, ExpatError, RuntimeError, ValueError):
-        raise ProofError(f'{kind}: DOCX inválido o con macros') from None
-    except KeyError:
-        raise ProofError(f'{kind}: DOCX inválido o con macros') from None
+        return template_bytes, buffer.getvalue()
+    except FileNotFoundError:
+        raise ProofError('falta el archivo; revisá la ruta .local del catálogo') from None
+    except (OSError, BadZipFile, CompressionError, EOFError, ExpatError, KeyError, RuntimeError, ValueError):
+        raise ProofError('paquete DOCX ilegible o inválido; reabrí y guardá una copia .docx válida') from None
 
 
 def templates(catalog):
@@ -250,52 +254,90 @@ def templates(catalog):
         raise ProofError('catálogo local inválido; se requieren cinco rutas .local') from None
 
 
+def prepare_templates(catalog):
+    drafts, report = {}, []
+    digest = sha256()
+    for kind, path in sorted(templates(catalog).items()):
+        try:
+            template_bytes, draft = render(path, kind)
+        except ProofError as error:
+            report.append(f'error: {kind}: {error}')
+        else:
+            drafts[f'{kind}.docx'] = draft
+            digest.update(template_bytes)
+            report.append(f'ok: {kind}')
+    return drafts, digest.hexdigest(), report
+
+
+def history_record(plantillas, acta):
+    # The acta checksum lets us verify the previous singleton before refreshing it.
+    record = {CASE: {'estado': DRAFT, 'plantillas': plantillas, 'acta': sha256(acta).hexdigest()}}
+    return (json.dumps(record, ensure_ascii=False, indent=2) + '\n').encode()
+
+
 def revision_name(number):
     return f'revision-{number:03d}'
 
 
-def next_revision(output, acta, drafts):
+def next_revision(output, acta, drafts, plantillas):
     invalid = ProofError('la salida no es una carpeta de esta prueba')
     if output.is_symlink() or (output.exists() and not output.is_dir()):
         raise invalid
     entries = {p.name for p in output.iterdir()} if output.exists() else set()
     if not entries:
-        return 1
+        return 1, None, None
     revisions = {revision_name(n) for n in range(1, len(entries) - 1)}
     if not revisions or entries != revisions | {ACTA, HISTORY}:
         raise invalid
-    for name, content in ((ACTA, acta), (HISTORY, RECORD)):
+    for name in (HISTORY, ACTA):
         path = output / name
-        if path.is_symlink() or not path.is_file() or path.read_bytes() != content:
+        if path.is_symlink() or not path.is_file():
             raise invalid
+    old_history = (output / HISTORY).read_bytes()
+    try:
+        old_revision = json.loads(old_history)[CASE]['plantillas']
+        if not re.fullmatch('[0-9a-f]{64}', old_revision):
+            raise ValueError('template hash')
+    except (KeyError, TypeError, ValueError):
+        raise invalid from None
+    old_acta = (output / ACTA).read_bytes()
+    if (old_history != history_record(old_revision, old_acta)
+            or (old_revision == plantillas and old_acta != acta)):
+        raise invalid
     for name in revisions:
         path = output / name
         if path.is_symlink() or not path.is_dir() or {p.name for p in path.iterdir()} != drafts.keys():
             raise invalid
         if any(p.is_symlink() or not p.is_file() for p in path.iterdir()):
             raise invalid
-    return len(revisions) + 1
+    return len(revisions) + 1, old_acta, old_history
 
 
 def main():
     parser = argparse.ArgumentParser(description='Prueba estructural local de Adjudicación con datos ficticios.')
     parser.add_argument('--output', required=True, type=Path, help='Carpeta descartable: nueva, vacía o de esta prueba.')
-    parser.add_argument('--catalog', default=CATALOG, type=Path, help='Catálogo .local; por defecto plantillas-piloto.json en la raíz.')
+    parser.add_argument('--catalog', default=CATALOG, type=Path,
+                        help='Catálogo de cinco .docx locales editables; por defecto plantillas-piloto.json en la raíz.')
     args = parser.parse_args()
     output = args.output.absolute()
     try:
-        drafts = {f'{kind}.docx': render(path, kind) for kind, path in templates(args.catalog).items()}
+        drafts, plantillas, report = prepare_templates(args.catalog)
+        if len(drafts) != len(report):
+            print(*report, sep='\n', file=sys.stderr)
+            return 1
         acta = drafts.pop(ACTA)
-        number = next_revision(output, acta, drafts)
+        number, old_acta, old_history = next_revision(output, acta, drafts, plantillas)
+        print(*report, sep='\n')
         folder = output / revision_name(number)
         output.mkdir(exist_ok=True)
         folder.mkdir()
-        files = {folder / name: raw for name, raw in drafts.items()}
-        if number == 1:
-            files.update({output / ACTA: acta, output / HISTORY: RECORD})
-        for path, raw in files.items():
-            with path.open('xb') as file:
+        for name, raw in drafts.items():
+            with (folder / name).open('xb') as file:
                 file.write(raw)
+        for name, old, raw in ((ACTA, old_acta, acta), (HISTORY, old_history, history_record(plantillas, acta))):
+            if old != raw:
+                with (output / name).open('xb' if old is None else 'wb') as file:
+                    file.write(raw)
     except (ProofError, OSError) as error:
         print(f'error: {error if isinstance(error, ProofError) else "no se pudo usar la carpeta de salida"}', file=sys.stderr)
         return 1

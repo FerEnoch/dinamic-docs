@@ -1,3 +1,4 @@
+from hashlib import sha256
 import json
 from pathlib import Path
 import subprocess
@@ -9,6 +10,7 @@ from zipfile import ZipFile
 
 CLI = Path(__file__).with_name('run_adjudicacion.py').resolve()
 KINDS = ('informe', 'resolucion', 'notificacion', 'appe')
+ROLES = sorted((*KINDS, 'acta_consejo'))
 CASE = 'DEMO-ADJ-0001'
 DRAFT = 'BORRADOR SINTÉTICO'
 W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
@@ -46,15 +48,18 @@ class AdjudicacionTest(unittest.TestCase):
         self.root = Path(scratch.name)
         self.output = self.root / 'output'
         self.catalog = self.root / 'catalog.json'
-        local = lambda kind: {'local': f'{kind}.docx', 'ignored': 'not a source'}
+        self.models = self.root / 'plantillas'
+        self.models.mkdir()
+        local = lambda kind: {'local': f'plantillas/{kind}.docx', 'ignored': 'not a source'}
         self.catalog.write_text(json.dumps({'adjudicacion': {k: local(k) for k in KINDS},
                                             'acta_consejo': local('acta_consejo')}))
-        for kind in (*KINDS, 'acta_consejo'):
+        for kind in ROLES:
             self.template(kind)
 
-    def template(self, kind, *, macro=False, external=False, unknown=False):
+    def template(self, kind, *, macro=False, external=False, unknown=False, year=2026):
         acta = kind == 'acta_consejo'
-        content = LETTERHEAD + RESOLUTION_CASE if kind == 'resolucion' else paragraph('Acta base' if acta else '{NUMERO_EXPTE}')
+        letterhead = LETTERHEAD.replace('2026 |', f'{year} |')
+        content = letterhead + RESOLUTION_CASE if kind == 'resolucion' else paragraph('Acta base' if acta else '{NUMERO_EXPTE}')
         if kind == 'informe':
             content += paragraph('Que el informe indica que {ANTEC_INFO} respecto al lote en cuestión{ANTEC_DOCS_FS}.-')
             content += paragraph(POSSESSION % ('', '') + '.-')
@@ -74,7 +79,7 @@ class AdjudicacionTest(unittest.TestCase):
             content += paragraph('Comparece {ADJ_PERS_FINAL_APPE} de acuerdo al expediente.')
         if unknown:
             content += paragraph('{NO_EXISTE}')
-        with ZipFile(self.root / f'{kind}.docx', 'w') as z:
+        with ZipFile(self.models / f'{kind}.docx', 'w') as z:
             numbering = '<Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/>' if acta else ''
             z.writestr('[Content_Types].xml', f'<Types xmlns="{CT}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/>{numbering}</Types>')
             z.writestr('_rels/.rels', f'<Relationships xmlns="{REL}"><Relationship Id="main" Type="{OD}/officeDocument" Target="word/document.xml"/></Relationships>')
@@ -83,15 +88,15 @@ class AdjudicacionTest(unittest.TestCase):
                 link += f'<Relationship Id="numbering" Type="{OD}/numbering" Target="numbering.xml"/>'
                 z.writestr('word/numbering.xml', f'<w:numbering xmlns:w="{W}"/>')
             z.writestr('word/_rels/document.xml.rels', f'<Relationships xmlns="{REL}"><Relationship Id="header" Type="{OD}/header" Target="header1.xml"/>{link}</Relationships>')
-            header = LETTERHEAD if kind == 'resolucion' else paragraph('' if acta else '{NUMERO_EXPTE}')
+            header = letterhead if kind == 'resolucion' else paragraph('' if acta else '{NUMERO_EXPTE}')
             z.writestr('word/header1.xml', f'<w:hdr xmlns:w="{W}">{header}</w:hdr>')
             z.writestr('word/document.xml', f'<w:document xmlns:w="{W}" xmlns:r="{OD}" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" mc:Ignorable="w14"><w:body>{content}<w:sectPr><w:headerReference w:type="default" r:id="header"/></w:sectPr></w:body></w:document>')
             if macro:
                 z.writestr('word/vbaProject.bin', b'synthetic macro indicator')
 
-    def run_proof(self):
+    def run_proof(self, output=None):
         return subprocess.run([sys.executable, '-B', str(CLI), '--catalog', str(self.catalog),
-                               '--output', str(self.output)], capture_output=True, text=True)
+                               '--output', str(self.output if output is None else output)], capture_output=True, text=True)
 
     def snapshot(self):
         return {str(p.relative_to(self.output)): p.read_bytes() if p.is_file() else None
@@ -100,8 +105,9 @@ class AdjudicacionTest(unittest.TestCase):
     def success(self, revision):
         folder = self.output / f'revision-{revision:03d}'
         result = self.run_proof()
+        report = ''.join(f'ok: {role}\n' for role in ROLES)
         self.assertEqual((result.returncode, result.stdout, result.stderr), (0,
-            f'{DRAFT} | {CASE}\nRevisión: {folder}\nActa: {self.output / "acta_consejo.docx"}\n'
+            f'{report}{DRAFT} | {CASE}\nRevisión: {folder}\nActa: {self.output / "acta_consejo.docx"}\n'
             f'Historial: {self.output / "historial.json"}\n', ''))
         self.assertEqual(sorted(p.name for p in folder.iterdir()), sorted(f'{k}.docx' for k in KINDS))
         return folder
@@ -113,7 +119,14 @@ class AdjudicacionTest(unittest.TestCase):
         with self.subTest(kind=kind, paragraph=label):
             self.assertTrue(expected in paragraphs, 'missing expected paragraph')
 
-    def test_corrected_acta_list_and_two_revisions(self):
+    def check_history(self):
+        templates = b''.join((self.models / f'{role}.docx').read_bytes() for role in ROLES)
+        acta = (self.output / 'acta_consejo.docx').read_bytes()
+        self.assertEqual(json.loads((self.output / 'historial.json').read_text()), {
+            CASE: {'estado': DRAFT, 'plantillas': sha256(templates).hexdigest(), 'acta': sha256(acta).hexdigest()},
+        })
+
+    def test_corrected_acta_list_and_template_revisions(self):
         self.success(1)
         first = self.snapshot()
         self.assertEqual(len(first), 7)
@@ -121,8 +134,8 @@ class AdjudicacionTest(unittest.TestCase):
         second = self.snapshot()
         self.assertEqual(len(second), 12)
         self.assertTrue({path: second[path] for path in first} == first, 'first revision, acta or history changed')
-        self.assertTrue(json.loads((self.output / 'historial.json').read_text()) == {CASE: {'estado': DRAFT}},
-                        'history must contain one fixed-case record')
+        with self.subTest(check='initial template revision'):
+            self.check_history()
         with ZipFile(self.output / 'acta_consejo.docx') as acta:
             body = ET.fromstring(acta.read('word/document.xml')).find('w:body', NS)
             self.assertEqual([p.tag for p in body], [f'{{{W}}}p', f'{{{W}}}p', f'{{{W}}}sectPr'])
@@ -143,6 +156,18 @@ class AdjudicacionTest(unittest.TestCase):
             'superficie y linderos que surgen del plano de mensura ficticia Nº PL-FIC-000; se aconseja adjudicar dicho '
             f'inmueble a favor de su actual ocupante, {IDENTITY}, para así, una vez cancelado el precio de venta, '
             f'proceder al otorgamiento de la Escritura Pública traslativa de dominio. ({DRAFT})', 'expediente')
+
+        self.template('resolucion', year=2027)  # Edit the .local copy in the template folder.
+        third = self.success(3)
+        revised = self.snapshot()
+        self.assertEqual(len(revised), 17)
+        self.assertTrue(all(revised[path] == raw for path, raw in second.items() if path != 'historial.json'),
+                        'previous drafts or the single acta changed')
+        self.assertNotEqual(revised['historial.json'], second['historial.json'])
+        self.check_history()
+        with ZipFile(third / 'resolucion.docx') as draft, ZipFile(self.models / 'resolucion.docx') as model:
+            self.assertTrue(draft.read('word/header1.xml') == model.read('word/header1.xml'), 'edited header not preserved')
+        self.assert_paragraph(third, 'resolucion', '2027 | Santa Fe Ciudad', 'edited legend')
 
     def test_corrected_singular_honorifics(self):
         folder = self.success(1)
@@ -182,7 +207,7 @@ class AdjudicacionTest(unittest.TestCase):
     def test_corrected_letterhead_order_and_draft_label(self):
         folder = self.success(1)
         kind = 'resolucion.docx'
-        with ZipFile(folder / kind) as draft, ZipFile(self.root / kind) as model:
+        with ZipFile(folder / kind) as draft, ZipFile(self.models / kind) as model:
             self.assertTrue(draft.namelist() == model.namelist(), 'DOCX parts changed')
             for part in set(model.namelist()) - {'word/document.xml'}:
                 self.assertTrue(draft.read(part) == model.read(part), 'resolution non-body part changed')
@@ -205,7 +230,7 @@ class AdjudicacionTest(unittest.TestCase):
     def test_split_runs_and_other_docx_parts_preserved(self):
         folder = self.success(1)
         for kind in ('informe', 'notificacion', 'appe'):
-            with ZipFile(folder / f'{kind}.docx') as z, ZipFile(self.root / f'{kind}.docx') as original:
+            with ZipFile(folder / f'{kind}.docx') as z, ZipFile(self.models / f'{kind}.docx') as original:
                 self.assertTrue(z.namelist() == original.namelist(), 'DOCX parts changed')
                 for part in set(z.namelist()) - {'word/document.xml', 'word/header1.xml'}:
                     self.assertTrue(z.read(part) == original.read(part), 'non-story member changed')
@@ -228,28 +253,40 @@ class AdjudicacionTest(unittest.TestCase):
     def test_invalid_inputs_leave_previous_outputs_and_revision_number_unchanged(self):
         self.success(1)
         first = self.snapshot()
-        for kind, setup, message in (
-            ('resolucion', {'macro': True}, 'DOCX inválido o con macros'),
-            ('notificacion', {'external': True}, 'relaciones externas no permitidas'),
-            ('acta_consejo', {'unknown': True}, 'marcador sin valor sintético: {NO_EXISTE}'),
-            ('appe', None, 'DOCX inválido o con macros'),
+        valid_catalog = self.catalog.read_text()
+        absent = self.root / 'no-creada'
+        for kind, check, message in (
+            ('informe', 'missing', 'falta el archivo; revisá la ruta .local del catálogo'),
+            ('informe', 'extension', 'extensión distinta de .docx; guardá la plantilla como .docx en Writer'),
+            ('resolucion', 'macro', 'contenido habilitado para macros; guardá una copia .docx sin macros'),
+            ('notificacion', 'external', 'relación externa no permitida; quitá el vínculo externo en Writer'),
+            ('acta_consejo', 'unknown', 'marcador desconocido {NO_EXISTE}; restaurá el token exacto del modelo'),
+            ('appe', 'unreadable', 'paquete DOCX ilegible o inválido; reabrí y guardá una copia .docx válida'),
         ):
-            with self.subTest(kind=kind):
-                path = self.root / f'{kind}.docx'
-                valid_template = path.read_bytes()
-                if setup is None:
-                    path.write_bytes(b'not a docx')
-                else:
-                    self.template(kind, **setup)
-                result = self.run_proof()
-                self.assertEqual((result.returncode, result.stdout, result.stderr),
-                                 (1, '', f'error: {kind}: {message}\n'))
-                self.assertTrue(self.snapshot() == first, 'a rejected input changed the previous outputs')
-                path.write_bytes(valid_template)  # Restore the fixture including its ZIP timestamps.
+            path = self.models / f'{kind}.docx'
+            valid_template = path.read_bytes()
+            if check in ('missing', 'extension'):
+                invalid = 'ausente.docx' if check == 'missing' else f'{kind}.docm'
+                if check == 'extension':
+                    (self.models / invalid).write_bytes(valid_template)
+                self.catalog.write_text(valid_catalog.replace(path.name, invalid))
+            elif check == 'unreadable':
+                path.write_bytes(b'not a docx')
+            else:
+                self.template(kind, **{check: True})
+            report = ''.join(f'error: {role}: {message}\n' if role == kind else f'ok: {role}\n' for role in ROLES)
+            for output in (absent, self.output):
+                with self.subTest(check=check, existing=output == self.output):
+                    result = self.run_proof(output)
+                    self.assertFalse(absent.exists(), 'a rejected input created an output folder')
+                    self.assertTrue(self.snapshot() == first, 'a rejected input changed the previous outputs')
+                    self.assertEqual((result.returncode, result.stdout, result.stderr), (1, '', report))
+            self.catalog.write_text(valid_catalog)
+            path.write_bytes(valid_template)  # Restore the fixture including its ZIP timestamps.
         self.success(2)
 
     def test_unrelated_output_is_not_overwritten(self):
-        self.output.mkdir()
+        self.success(1)
         (self.output / 'acta_consejo.docx').write_bytes(b'unrelated file')
         first = self.snapshot()
         result = self.run_proof()
