@@ -5,7 +5,7 @@ Este script de Python 3 (solo biblioteca estándar) genera el caso ficticio fijo
 motor de producción ni afirma paridad con v1.** No implementa interfaz ni decide
 la tecnología de la aplicación futura.
 
-## Corridas con las plantillas piloto ODT y control en Writer (T18)
+## Corridas con las plantillas piloto ODT y control en Writer (T20)
 
 Por cada rol del catálogo, abrí el modelo en Writer y guardá una copia local
 como **Texto ODF (`.odt`)**. Actualizá las cinco rutas `.local` para apuntar a esas
@@ -28,7 +28,9 @@ Esperá `revision-001/` y `revision-002/`, cada una con `informe.odt`,
 `acta_consejo.odt` y un `historial.json` de un expediente en la raíz de salida.
 En Writer, cotejá el encabezado, el pie, la leyenda del año y la numeración con
 el modelo convertido. El rótulo de borrador va en su propio párrafo al final del
-cuerpo, fuera del membrete. Verificá una única entrada de lista nueva en el
+cuerpo, fuera del membrete. En la resolución, corregí en Writer cualquier lista
+estática no deseada después de «Por ello:» en la plantilla; la prueba conserva la
+estructura de esa sección. Verificá una única entrada de lista nueva en el
 acta: `Expte:`, una tabulación y el expediente seguido de `(NI):`. El párrafo
 sigue la estructura del modelo facilitado por el usuario: regularización,
 lote y manzana, vecinal, plano de mensura, consejo de adjudicar a la ocupante
@@ -36,7 +38,7 @@ lote y manzana, vecinal, plano de mensura, consejo de adjudicar a la ocupante
 continuidad del programa con su ordenanza, cerrando con `.-`. Los datos son
 ficticios. Con las mismas plantillas y opciones, las revisiones son idénticas
 entre sí y el acta y el historial conservan sus bytes. Usá una salida nueva para
-T18. El cotejo con la referencia autorizada requiere el OK directo del usuario (T3).
+T20. El cotejo con la referencia autorizada requiere el OK directo del usuario (T3).
 
 La corrida base usa una adjudicataria e incluye el croquis y la conformidad.
 `--sin-croquis` omite solo la cláusula del croquis; `--sin-conformidad` quita el
@@ -52,12 +54,11 @@ python3 -B proof/run_adjudicacion.py --output "$variantes/masculino" --genero ma
 python3 -B proof/run_adjudicacion.py --output "$variantes/plural" --plural
 ```
 
-El domicilio no es un dato del formulario y no debe aparecer donde un marcador
-pida datos de persona. APPE usa nombre, DNI, CUIL, apellido materno si existe y
-estado civil, sin domicilio; la notificación tampoco inyecta un domicilio como
-dato personal. El domicilio ficticio ya previsto en la redacción del informe
-y la resolución se conserva. En APPE se quita de la copia la lista numerada
-vacía inicial que mostraba un «1»; no se reordenan los párrafos del modelo.
+El domicilio no es un dato del formulario y no debe aparecer en ningún documento,
+incluidos el informe y la resolución. Los datos personales llevan nombre, DNI,
+CUIL, apellido materno si existe y estado civil donde los pide el marcador.
+En APPE se quita de la copia la lista numerada vacía inicial que mostraba un «1»;
+no se reordenan los párrafos del modelo.
 
 ## Editar las plantillas en su carpeta
 
@@ -77,7 +78,11 @@ falla, los cinco estados `ok`/`error` y la corrección sugerida salen por stderr
 y el comando termina con código 1 sin crear ni modificar la salida. Se detectan
 archivos ausentes, extensiones incorrectas (con un aviso específico para `.docx`),
 macros o scripts, vínculos externos, marcadores desconocidos y paquetes ODT de
-texto ilegibles o inválidos. La validación no garantiza detectar un marcador borrado.
+texto ilegibles o inválidos. También se rechaza una mención de «domicilio» en el
+contenido o los estilos del borrador. El error indica el rol, la parte XML y,
+cuando corresponde, el número de párrafo o encabezado en esa parte (desde 1).
+Quitá el texto fijo en Writer antes de volver a correr la prueba. La validación
+no garantiza detectar un marcador borrado.
 
 Para comprobar la evolución sin tocar los modelos originales, usá desde la
 primera corrida un catálogo aislado con cinco copias locales. Tras dos corridas,

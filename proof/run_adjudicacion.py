@@ -17,7 +17,6 @@ from zlib import error as CompressionError
 CASE = 'DEMO-ADJ-0001'
 DRAFT = 'BORRADOR SINTÉTICO'
 LABEL = f'{DRAFT} — {CASE}'
-ADJ_DOMICILE = 'con domicilio ficticio en Calle Imaginaria 000'
 SIGNER = 'Eco Simulado, D.N.I. N° FIC-001'
 RESIDENCE = 'quien también reside'
 CONSENTS = 'manifiesta'
@@ -243,6 +242,27 @@ def validate_links(doc, name, parts):
                 raise ProofError(LINK_ERROR)
 
 
+def paragraph_text(node):
+    for child in node.childNodes:
+        if child.nodeType in (Node.TEXT_NODE, Node.CDATA_SECTION_NODE):
+            yield child.data
+        elif child.nodeType == Node.ELEMENT_NODE:
+            if child.namespaceURI == TEXT and child.localName in ('p', 'h', 's', 'tab', 'line-break'):
+                yield '\0'  # Separate nested paragraphs and explicit whitespace, not styled runs.
+            else:
+                yield from paragraph_text(child)
+
+
+def reject_domicile(name, doc):
+    paragraphs = (el for el in doc.getElementsByTagName('*') if el.namespaceURI == TEXT and el.localName in ('p', 'h'))
+    error = f'domicilio no permitido en {name}'
+    for number, paragraph in enumerate(paragraphs, 1):
+        if 'domicilio' in ''.join(paragraph_text(paragraph)).casefold():
+            raise ProofError(f'{error}, párrafo {number}; quitá la mención en Writer')
+    if 'domicilio' in doc.toxml().casefold():
+        raise ProofError(f'{error}; quitá la mención en Writer')
+
+
 def validate_package(source):
     members = source.infolist()
     if (not members or members[0].filename != 'mimetype' or members[0].compress_type != ZIP_STORED
@@ -302,6 +322,8 @@ def render(path, kind, values, acta_entry, omit):
             label = fragment(doc, f'<text:p xmlns:text="{TEXT}"/>')
             label.appendChild(doc.createTextNode(LABEL))
             body.appendChild(label)
+            reject_domicile(MAIN, doc)
+            reject_domicile(STYLES, styles)
             parts[MAIN] = doc.toxml(encoding='UTF-8')
             with ZipFile(buffer, 'w') as draft:
                 draft.comment = source.comment
@@ -333,8 +355,6 @@ def prepare_templates(args):
         variants = values
         if kind == 'notificacion':  # An independent honorific precedes the bare names.
             variants = dict(values, ADJ_NyA=bare_names)
-        elif kind in ('informe', 'resolucion'):  # Preserve this existing narrative, not form data.
-            variants = dict(values, ADJ_PERS_FINAL=f'{values["ADJ_PERS"]}, {ADJ_DOMICILE},')
         try:
             template_bytes, draft = render(path, kind, variants, acta_entry, optional.get(kind))
         except ProofError as error:
@@ -391,7 +411,8 @@ def next_revision(output, acta, drafts, plantillas):
 
 
 def main():
-    parser = argparse.ArgumentParser(description='Prueba estructural local de Adjudicación con datos ficticios.')
+    parser = argparse.ArgumentParser(description='Prueba estructural local de Adjudicación con datos ficticios.',
+                                     epilog='Se rechazan plantillas que producirían menciones de domicilio.')
     parser.add_argument('--output', required=True, type=Path, help='Carpeta descartable: nueva, vacía o de esta prueba.')
     parser.add_argument('--catalog', default=CATALOG, type=Path,
                         help='Catálogo de cinco .odt locales editables; por defecto plantillas-piloto.json en la raíz.')

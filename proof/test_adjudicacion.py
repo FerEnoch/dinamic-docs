@@ -1,4 +1,5 @@
 from hashlib import sha256
+from itertools import product
 import json
 from pathlib import Path
 import re
@@ -24,7 +25,6 @@ TITLE = 'Sra.'
 PERSON = 'Luna Ejemplo Ficticia'
 IDENTITY = f'la {TITLE} {PERSON}, D.N.I. N° FIC-000'
 DETAILS = f'{IDENTITY}, CUIL N° FIC-C000, apellido materno Modelo, de estado civil soltera'
-DOMICILE = 'con domicilio ficticio en Calle Imaginaria 000'
 SIGNER = 'Eco Simulado, D.N.I. N° FIC-001'
 POSSESSION = ('Que el inmueble es ocupado por {ADJ_PERS}{GRUPO_FLIAR}, quedando acreditada'
               '{ANT_CONSTATACION%s}{ACRED_POSESION_DOCUMENTACION%s} la posesión efectiva')
@@ -65,7 +65,8 @@ class AdjudicacionTest(unittest.TestCase):
         for kind in ROLES:
             self.template(kind)
 
-    def template(self, kind, *, macro=False, external=False, unknown=False, year=2026, mime=MIME):
+    def template(self, kind, *, macro=False, external=False, unknown=False, year=2026, mime=MIME,
+                 domicile=None, static_list=False):
         acta = kind == 'acta_consejo'
         letterhead = LETTERHEAD.replace('2026 |', f'{year} |')
         content = paragraph('{NUMERO_EXPTE}')
@@ -84,8 +85,13 @@ class AdjudicacionTest(unittest.TestCase):
             content += paragraph('Que el informe indica que {ANTEC_INFO} respecto del lote en cuestión.')
             content += paragraph(POSSESSION % ('_RESOL', '_RESOL') + '.')
             content += paragraph('Que, ' + SOCIAL.replace('DEL_DE_LOS_OCUPANTE_S', 'DEL_DE-LOS_OCUPANTE-S') + '{CROQUIS_RESOL}.')
-            content += paragraph('{CONFOR_PFO_RESOL}')
-            content += paragraph('Adjudicar a favor de {ADJ_PERS_FINAL} el inmueble.')
+            content += paragraph('{CONFOR_PFO_RESOL}') + paragraph('Por ello:')
+            if static_list:
+                content += ('<text:list text:style-name="LeadNumber">'
+                            '<text:list-item><text:p text:style-name="Numbered">Fundamento de prueba.</text:p></text:list-item>'
+                            '<text:list-item><text:p text:style-name="Numbered">Otro fundamento.</text:p></text:list-item>'
+                            '</text:list>')
+            content += paragraph('Se resuelve:') + paragraph('Adjudicar a favor de {ADJ_PERS_FINAL} el inmueble.')
             content += paragraph('Se dispone que {EL_LA_ADJUD_GENERO} quede{N} {O_A_ADJ_GENERO}.')
             content += paragraph('Hágase saber {AL_A-LA_ADJUD_GENERO}.')
         elif kind == 'notificacion':
@@ -100,11 +106,15 @@ class AdjudicacionTest(unittest.TestCase):
         header = letterhead if kind == 'resolucion' else paragraph('' if acta else '{NUMERO_<text:span>EXPTE}</text:span>')
         footer = paragraph('{NO_<text:span>EXISTE}</text:span>' if unknown else
                            '{NUMERO_EXPTE}' if kind in ('informe', 'notificacion', 'appe') else 'Pie de prueba')
+        if domicile == 'body':
+            content += paragraph('DOMICILIO de prueba')
+        elif domicile == 'header':
+            header += paragraph('Domi<text:span>CILIO</text:span> de prueba')
         if external:
             footer += paragraph('<text:a xlink:type="simple" xlink:href="https://example.invalid/">Vínculo</text:a>')
         numbering = ('<style:style style:name="Numbered" style:family="paragraph" style:list-style-name="LeadNumber"/>'
                      '<text:list-style style:name="LeadNumber"><text:list-level-style-number text:level="1" style:num-format="1"/>'
-                     '</text:list-style>') if kind == 'appe' else ''
+                     '</text:list-style>') if kind == 'appe' or static_list else ''
         files = {
             'content.xml': (f'<office:document-content {XMLNS} office:version="1.3">'
                             f'<office:body><office:text>{content}</office:text></office:body></office:document-content>'),
@@ -240,13 +250,44 @@ class AdjudicacionTest(unittest.TestCase):
         for kind, expected in (
             ('appe', f'Comparece {DETAILS}, de acuerdo al expediente.'),
             ('notificacion', f'Adjudicar a favor de {DETAILS}, el inmueble.'),
-            ('informe', f'Adjudicar a favor de {IDENTITY}, {DOMICILE}, según el informe.'),
-            ('resolucion', f'Adjudicar a favor de {IDENTITY}, {DOMICILE}, el inmueble.'),
+            ('informe', f'Adjudicar a favor de {DETAILS}, según el informe.'),
+            ('resolucion', f'Adjudicar a favor de {DETAILS}, el inmueble.'),
         ):
-            self.assert_paragraph(folder, kind, expected, 'form fields or existing narrative address')
-        for kind in ('appe', 'notificacion', 'acta_consejo'):
-            with self.subTest(kind=kind), ZipFile((self.output if kind == 'acta_consejo' else folder) / f'{kind}.odt') as doc:
-                self.assertFalse('domicilio' in ''.join(body(doc).itertext()).casefold(), 'unexpected person address')
+            self.assert_paragraph(folder, kind, expected, 'form fields and punctuation')
+
+    def test_all_variants_exclude_domicile_in_both_odt_parts(self):
+        leaks = set()
+        for number, flags in enumerate(product(((), ('--sin-croquis',)), ((), ('--sin-conformidad',)),
+                                               ((), ('--genero', 'masculino')), ((), ('--plural',)))):
+            self.output = self.root / f'variant-{number:02d}'
+            folder = self.success(1, *(flag for group in flags for flag in group))
+            for kind in ROLES:
+                with ZipFile((self.output if kind == 'acta_consejo' else folder) / f'{kind}.odt') as doc:
+                    for part in ('content.xml', 'styles.xml'):
+                        raw = doc.read(part)
+                        ps = (p for p in ET.fromstring(raw).iter() if p.tag in (TEXT + 'p', TEXT + 'h'))
+                        if b'domicilio' in raw.lower() or any('domicilio' in ''.join(p.itertext()).casefold() for p in ps):
+                            leaks.add((kind, part))
+        self.assertEqual(sorted(leaks), [])
+
+    def test_resolucion_label_does_not_add_a_list(self):
+        for static in (False, True):
+            with self.subTest(static=static):
+                self.template('resolucion', static_list=static)
+                self.output = self.root / f'list-{static}'
+                folder = self.success(1)
+                with ZipFile(folder / 'resolucion.odt') as doc, ZipFile(self.models / 'resolucion.odt') as model:
+                    draft, original = body(doc), body(model)
+                    start = next(i for i, p in enumerate(draft) if p.tag == TEXT + 'p' and p.text == 'Por ello:')
+                    self.assertEqual([p.tag for p in draft[start - 1:start + 3 + static]],
+                                     [TEXT + 'p'] * 2 + [TEXT + 'list'] * static + [TEXT + 'p'] * 2)
+                    self.assertTrue(draft[start + 1 + static].text == 'Se resuelve:', 'resolutive text reordered')
+                    self.assertEqual(len(list(draft.iter(TEXT + 'list'))), int(static))
+                    if static:
+                        self.assertTrue(ET.tostring(draft[start + 1]) == ET.tostring(original[start + 1]),
+                                        'static list altered')
+                    label = draft[-1]
+                    self.assertEqual((label.tag, label.text, label.attrib, len(label)), (TEXT + 'p', LABEL, {}, 0))
 
     def test_appe_has_no_leading_number(self):
         folder = self.success(1)
@@ -378,6 +419,8 @@ class AdjudicacionTest(unittest.TestCase):
             ('acta_consejo', 'unknown', 'marcador desconocido {NO_EXISTE}; restaurá el token exacto del modelo'),
             ('appe', 'unreadable', invalid_odt),
             ('appe', 'mime', invalid_odt),
+            ('notificacion', 'domicile_body', 'domicilio no permitido en content.xml, párrafo 6; quitá la mención en Writer'),
+            ('resolucion', 'domicile_header', 'domicilio no permitido en styles.xml, párrafo 4; quitá la mención en Writer'),
         ):
             with self.subTest(check=check):
                 path = self.models / f'{kind}.odt'
@@ -394,9 +437,12 @@ class AdjudicacionTest(unittest.TestCase):
                         path.write_bytes(b'not an odt')
                     elif check == 'mime':
                         self.template(kind, mime='application/vnd.oasis.opendocument.spreadsheet')
+                    elif check.startswith('domicile_'):
+                        self.template(kind, domicile=check.split('_')[1])
                     else:
                         self.template(kind, **{check: True})
                     result = self.run_proof(output)
+                    self.assertEqual(result.returncode, 1)
                     if output != self.output:
                         self.assertFalse(output.exists(), 'a rejected input created an output folder')
                     self.assertTrue(self.snapshot() == prior, 'a rejected input changed the previous outputs')
