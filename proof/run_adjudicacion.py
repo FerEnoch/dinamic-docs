@@ -17,15 +17,18 @@ from zlib import error as CompressionError
 CASE = 'DEMO-ADJ-0001'
 DRAFT = 'BORRADOR SINTÉTICO'
 LABEL = f'{DRAFT} — {CASE}'
-PERSON = 'Luna Ejemplo Ficticia'
+GIVEN_NAME, SURNAME = 'Luna', 'Ejemplo Ficticia'
+PERSON = f'{GIVEN_NAME} {SURNAME}'
 TITLE = 'Sra.'
+DNI = 'FIC-000'
 ADJ_NAME = f'la {TITLE} {PERSON}'
-ADJ_ID = f'{ADJ_NAME}, D.N.I. N° FIC-000'
+ADJ_ID = f'{ADJ_NAME}, D.N.I. N° {DNI}'
 ADJ_DOMICILE = 'con domicilio ficticio en Calle Imaginaria 000'
 SIGNER = 'Eco Simulado, D.N.I. N° FIC-001'
 RESIDENCE = 'quien también reside'
 CONSENTS = 'manifiesta'
-LOT = 'lote DEMO-999, manzana FICCIÓN'
+LOT_REF, BLOCK_REF = 'DEMO-999', 'FICCIÓN'
+LOT = f'lote {LOT_REF}, manzana {BLOCK_REF}'
 KINDS = ('informe', 'resolucion', 'notificacion', 'appe')
 ACTA = 'acta_consejo.odt'
 HISTORY = 'historial.json'
@@ -80,18 +83,15 @@ VALUES = {
     'RESPONSABLE': 'Agente Ficción', 'S': '', 'SR_SRA_ADJ_GENERO': TITLE, 'VECINAL': 'Barrio Imaginario',
 }
 
-# Adapt the v1 Adjudicación formula to the single fictional case, not the other procedures.
+# Mirror the supplied acta paragraph structure using only fictional case facts.
 ACTA_ENTRY = (
-    f'{CASE}, caratulado “{VALUES["CARATULA_EXPTE"]}”. '
-    f'Según el informe de regularización ficticio, {VALUES["ANTEC_INFO"]}. '
-    f'Por este expediente se pretende la Regularización Dominial del inmueble identificado como {LOT}, '
-    f'de la vecinal denominada “{VALUES["VECINAL"]}” de esta ciudad, con las medidas, superficie y linderos '
-    f'que surgen del plano de {VALUES["PLANO_OBJ"]} Nº {VALUES["PLANO_NUM"]}. '
-    f'Su actual ocupante es {ADJ_ID}, {ADJ_DOMICILE}. '
-    'Con el fin de poder dar continuidad al Programa de Regularización Dominial enmarcado en la '
-    f'Ordenanza Nº FIC-11631, se aconseja adjudicar dicho inmueble a favor de {VALUES["EL_LA_ADJUD_GENERO"]}, '
-    'para así, una vez cancelado el precio de venta, proceder al otorgamiento de la Escritura Pública '
-    'traslativa de dominio.-'
+    f'{CASE} (NI): Por el que se pretende la Regularización Dominial del inmueble identificado como '
+    f'lote N° {LOT_REF} de la manzana N° {BLOCK_REF}, de la vecinal denominada “{VALUES["VECINAL"]}” de esta ciudad, '
+    'con las medidas, superficie y linderos que surgen del plano de Mensura para modificación de estado '
+    f'parcelario Nº {VALUES["PLANO_NUM"]}, en el que se aconseja adjudicar dicho inmueble a favor de su actual '
+    f'ocupante, la {TITLE} {SURNAME.upper()}, {GIVEN_NAME}, D.N.I. N° {DNI}, para así, una vez cancelado el precio '
+    'de venta, proceder al otorgamiento de la Escritura Pública traslativa de dominio, con el fin de poder dar '
+    'continuidad al Programa de Regularización Dominial enmarcado en la Ordenanza Nº FIC-99999.-'
 )
 
 

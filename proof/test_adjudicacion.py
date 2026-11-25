@@ -159,6 +159,10 @@ class AdjudicacionTest(unittest.TestCase):
         second = self.snapshot()
         self.assertEqual(len(second), 12)
         self.assertTrue({path: second[path] for path in first} == first, 'first revision, acta or history changed')
+        for kind in KINDS:
+            with self.subTest(role=kind):
+                self.assertTrue(first[f'revision-001/{kind}.odt'] == second[f'revision-002/{kind}.odt'],
+                                'repeated draft differs')
         self.check_history()
         with ZipFile(self.output / 'acta_consejo.odt') as acta, ZipFile(self.models / 'acta_consejo.odt') as model:
             text = body(acta)
@@ -175,18 +179,27 @@ class AdjudicacionTest(unittest.TestCase):
             list_style = acta_list.get(TEXT + 'style-name')
             style = styles.find(f'text:list-style[@style:name="{list_style}"]/text:list-level-style-bullet', NS)
             self.assertIsNotNone(style, 'missing acta list style')
-            with self.subTest(check='v1-style acta paragraph order and connectors'):
-                self.assertTrue(entry[1].tail == (
-                    f'{CASE}, caratulado “Expediente ficticio de Adjudicación”. Según el informe de regularización '
-                    'ficticio, no se registran antecedentes de adjudicación. Por este expediente se pretende la '
-                    'Regularización Dominial del inmueble identificado como lote DEMO-999, manzana FICCIÓN, de la '
-                    'vecinal denominada “Barrio Imaginario” de esta ciudad, con las medidas, superficie y linderos '
-                    'que surgen del plano de mensura ficticia Nº PL-FIC-000. '
-                    f'Su actual ocupante es {IDENTITY}, con domicilio ficticio en Calle Imaginaria 000. '
-                    'Con el fin de poder dar continuidad al Programa de Regularización Dominial enmarcado en la '
-                    'Ordenanza Nº FIC-11631, se aconseja adjudicar dicho inmueble a favor de la adjudicataria, '
-                    'para así, una vez cancelado el precio de venta, proceder al otorgamiento de la Escritura '
-                    'Pública traslativa de dominio.-'), 'acta paragraph did not match the expected v1-style text')
+            tail, offset = entry[1].tail or '', 0
+            for check, segment in (
+                ('case header', f'{CASE} (NI): '),
+                ('purpose', 'Por el que se pretende la Regularización Dominial del inmueble identificado como '),
+                ('lot and block', 'lote N° DEMO-999 de la manzana N° FICCIÓN, '),
+                ('neighborhood', 'de la vecinal denominada “Barrio Imaginario” de esta ciudad, '),
+                ('survey', 'con las medidas, superficie y linderos que surgen del plano de Mensura para '
+                           'modificación de estado parcelario Nº PL-FIC-000, '),
+                ('recommendation', 'en el que se aconseja adjudicar dicho inmueble a favor de su actual ocupante, '
+                                   'la Sra. EJEMPLO FICTICIA, Luna, D.N.I. N° FIC-000, '),
+                ('deed', 'para así, una vez cancelado el precio de venta, proceder al otorgamiento de la Escritura '
+                         'Pública traslativa de dominio, '),
+                ('ordinance', 'con el fin de poder dar continuidad al Programa de Regularización Dominial enmarcado '
+                              'en la Ordenanza Nº FIC-99999'),
+                ('ending', '.-'),
+            ):
+                end = offset + len(segment)
+                with self.subTest(check=check):
+                    self.assertTrue(tail[offset:end] == segment, 'acta segment differs')
+                offset = end
+            self.assertTrue(len(tail) == offset, 'unexpected acta entry length')
 
         self.template('resolucion', year=2027)  # Edit the .local copy in the template folder.
         third = self.success(3)

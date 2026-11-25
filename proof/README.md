@@ -5,7 +5,7 @@ Este script de Python 3 (solo biblioteca estándar) genera el caso ficticio fijo
 motor de producción ni afirma paridad con v1.** No implementa interfaz ni decide
 la tecnología de la aplicación futura.
 
-## Dos corridas con las plantillas piloto ODT y control en Writer (T14)
+## Dos corridas con las plantillas piloto ODT y control en Writer (T16)
 
 Por cada rol del catálogo, abrí el modelo en Writer y guardá una copia local
 como **Texto ODF (`.odt`)**. Actualizá las cinco rutas `.local` para apuntar a esas
@@ -29,13 +29,15 @@ Esperá `revision-001/` y `revision-002/`, cada una con `informe.odt`,
 En Writer, cotejá el encabezado, el pie, la leyenda del año y la numeración con
 el modelo convertido. El rótulo de borrador va en su propio párrafo al final del
 cuerpo, fuera del membrete. Verificá una única entrada de lista nueva en el
-acta, con tabulación después de `Expte:`. El párrafo adapta la formulación de
-Adjudicación de v1: número y carátula, antecedentes, individualización del
-inmueble, adjudicataria (tratamiento singular, documento y domicilio), normativa
-ficticia y consejo de adjudicar y escriturar al cancelarse el precio. Con las
-mismas plantillas, la primera revisión, el acta y el historial conservan sus
-bytes. El cotejo con la referencia autorizada requiere el OK directo del
-usuario (T3).
+acta: `Expte:`, una tabulación y el expediente seguido de `(NI):`. El párrafo
+sigue la estructura del modelo facilitado por el usuario: regularización,
+lote y manzana, vecinal, plano de mensura, consejo de adjudicar a la ocupante
+(apellido en mayúsculas, nombre y DNI), escritura tras cancelar el precio y
+continuidad del programa con su ordenanza, cerrando con `.-`. Los datos son
+ficticios. Con las mismas plantillas, las revisiones son idénticas entre sí y el
+acta y el historial conservan sus bytes. Usá una salida nueva para T16, sin
+reutilizar una de la versión anterior. El cotejo con la referencia autorizada
+requiere el OK directo del usuario (T3).
 
 ## Editar las plantillas en su carpeta
 
