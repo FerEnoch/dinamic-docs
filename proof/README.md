@@ -5,7 +5,7 @@ Este script de Python 3 (solo biblioteca estándar) genera el caso ficticio fijo
 motor de producción ni afirma paridad con v1.** No implementa interfaz ni decide
 la tecnología de la aplicación futura.
 
-## Dos corridas con las plantillas piloto ODT y control en Writer (T16)
+## Corridas con las plantillas piloto ODT y control en Writer (T18)
 
 Por cada rol del catálogo, abrí el modelo en Writer y guardá una copia local
 como **Texto ODF (`.odt`)**. Actualizá las cinco rutas `.local` para apuntar a esas
@@ -34,10 +34,30 @@ sigue la estructura del modelo facilitado por el usuario: regularización,
 lote y manzana, vecinal, plano de mensura, consejo de adjudicar a la ocupante
 (apellido en mayúsculas, nombre y DNI), escritura tras cancelar el precio y
 continuidad del programa con su ordenanza, cerrando con `.-`. Los datos son
-ficticios. Con las mismas plantillas, las revisiones son idénticas entre sí y el
-acta y el historial conservan sus bytes. Usá una salida nueva para T16, sin
-reutilizar una de la versión anterior. El cotejo con la referencia autorizada
-requiere el OK directo del usuario (T3).
+ficticios. Con las mismas plantillas y opciones, las revisiones son idénticas
+entre sí y el acta y el historial conservan sus bytes. Usá una salida nueva para
+T18. El cotejo con la referencia autorizada requiere el OK directo del usuario (T3).
+
+La corrida base usa una adjudicataria e incluye el croquis y la conformidad.
+`--sin-croquis` omite solo la cláusula del croquis; `--sin-conformidad` quita el
+párrafo entero de conformidad. `--genero {femenino,masculino}` elige el juego
+ficticio y `--plural` usa dos adjudicatarios, con concordancia en los borradores
+y en el acta. Usá una salida descartable diferente para cada combinación:
+
+```sh
+variantes=$(mktemp -d)
+python3 -B proof/run_adjudicacion.py --output "$variantes/sin-croquis" --sin-croquis
+python3 -B proof/run_adjudicacion.py --output "$variantes/sin-conformidad" --sin-conformidad
+python3 -B proof/run_adjudicacion.py --output "$variantes/masculino" --genero masculino
+python3 -B proof/run_adjudicacion.py --output "$variantes/plural" --plural
+```
+
+El domicilio no es un dato del formulario y no debe aparecer donde un marcador
+pida datos de persona. APPE usa nombre, DNI, CUIL, apellido materno si existe y
+estado civil, sin domicilio; la notificación tampoco inyecta un domicilio como
+dato personal. El domicilio ficticio ya previsto en la redacción del informe
+y la resolución se conserva. En APPE se quita de la copia la lista numerada
+vacía inicial que mostraba un «1»; no se reordenan los párrafos del modelo.
 
 ## Editar las plantillas en su carpeta
 

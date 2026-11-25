@@ -1,6 +1,7 @@
 from hashlib import sha256
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -22,6 +23,8 @@ TEXT = f'{{{NS["text"]}}}'
 TITLE = 'Sra.'
 PERSON = 'Luna Ejemplo Ficticia'
 IDENTITY = f'la {TITLE} {PERSON}, D.N.I. N° FIC-000'
+DETAILS = f'{IDENTITY}, CUIL N° FIC-C000, apellido materno Modelo, de estado civil soltera'
+DOMICILE = 'con domicilio ficticio en Calle Imaginaria 000'
 SIGNER = 'Eco Simulado, D.N.I. N° FIC-001'
 POSSESSION = ('Que el inmueble es ocupado por {ADJ_PERS}{GRUPO_FLIAR}, quedando acreditada'
               '{ANT_CONSTATACION%s}{ACRED_POSESION_DOCUMENTACION%s} la posesión efectiva')
@@ -76,22 +79,32 @@ class AdjudicacionTest(unittest.TestCase):
             content += paragraph(f'Que, {{INFO_SOC}}{SOCIAL} a fs. {{FS_PLANILLA_SOCIAL}}{{CROQUIS}}.-')
             content += paragraph('Que, a fs. {CONFOR_FS}, {FIRMANTES}, {RESIDENCIA} en la vivienda en cuestión, '
                                  '{MANIFESTACION} su conformidad a favor de {ADJ_NyA}.-') + SPLIT
+            content += paragraph('Adjudicar a favor de {ADJ_PERS_FINAL} según el informe.')
         elif kind == 'resolucion':
             content += paragraph('Que el informe indica que {ANTEC_INFO} respecto del lote en cuestión.')
             content += paragraph(POSSESSION % ('_RESOL', '_RESOL') + '.')
             content += paragraph('Que, ' + SOCIAL.replace('DEL_DE_LOS_OCUPANTE_S', 'DEL_DE-LOS_OCUPANTE-S') + '{CROQUIS_RESOL}.')
             content += paragraph('{CONFOR_PFO_RESOL}')
             content += paragraph('Adjudicar a favor de {ADJ_PERS_FINAL} el inmueble.')
+            content += paragraph('Se dispone que {EL_LA_ADJUD_GENERO} quede{N} {O_A_ADJ_GENERO}.')
+            content += paragraph('Hágase saber {AL_A-LA_ADJUD_GENERO}.')
         elif kind == 'notificacion':
             content += paragraph('{SR_SRA_ADJ_GENERO}: {ADJ_NyA}')
             content += paragraph('Se informa a Ud{S}. que {EL_LA_BENEF_GENERO} ocupa{N} el lote y queda{N} {O_A_ADJ_GENERO}.-')
+            content += paragraph('Adjudicar a favor de {ADJ_PERS_FINAL} el inmueble.')
+            content += paragraph('Hágase saber {AL_A_LA_ADJUD_GENERO}.')
         elif kind == 'appe':
-            content += paragraph('Comparece {ADJ_PERS_FINAL_APPE} de acuerdo al expediente.')
+            content = ('<text:sequence-decls/><text:list text:style-name="LeadNumber"><text:list-item>'
+                       '<text:p text:style-name="Numbered"/></text:list-item></text:list>' + content)
+            content += paragraph('Comparece{N} {ADJ_PERS_FINAL_APPE} de acuerdo al expediente.')
         header = letterhead if kind == 'resolucion' else paragraph('' if acta else '{NUMERO_<text:span>EXPTE}</text:span>')
         footer = paragraph('{NO_<text:span>EXISTE}</text:span>' if unknown else
                            '{NUMERO_EXPTE}' if kind in ('informe', 'notificacion', 'appe') else 'Pie de prueba')
         if external:
             footer += paragraph('<text:a xlink:type="simple" xlink:href="https://example.invalid/">Vínculo</text:a>')
+        numbering = ('<style:style style:name="Numbered" style:family="paragraph" style:list-style-name="LeadNumber"/>'
+                     '<text:list-style style:name="LeadNumber"><text:list-level-style-number text:level="1" style:num-format="1"/>'
+                     '</text:list-style>') if kind == 'appe' else ''
         files = {
             'content.xml': (f'<office:document-content {XMLNS} office:version="1.3">'
                             f'<office:body><office:text>{content}</office:text></office:body></office:document-content>'),
@@ -99,7 +112,7 @@ class AdjudicacionTest(unittest.TestCase):
                            '<style:style style:name="Bold" style:family="text"><style:text-properties fo:font-weight="bold"/></style:style>'
                            '<style:style style:name="Italic" style:family="text"><style:text-properties fo:font-style="italic"/></style:style>'
                            '<style:style style:name="Center" style:family="paragraph"><style:paragraph-properties fo:text-align="center"/></style:style>'
-                           '</office:styles><office:automatic-styles><style:page-layout style:name="Page">'
+                           f'{numbering}</office:styles><office:automatic-styles><style:page-layout style:name="Page">'
                            '<style:page-layout-properties/></style:page-layout></office:automatic-styles>'
                            '<office:master-styles><style:master-page style:name="Standard" style:page-layout-name="Page">'
                            f'<style:header>{header}</style:header><style:footer>{footer}</style:footer>'
@@ -118,17 +131,17 @@ class AdjudicacionTest(unittest.TestCase):
                 z.writestr(name, raw)
             z.writestr('META-INF/manifest.xml', f'<manifest:manifest {XMLNS} manifest:version="1.3">{manifest}</manifest:manifest>')
 
-    def run_proof(self, output=None):
+    def run_proof(self, output=None, *, flags=()):
         return subprocess.run([sys.executable, '-B', str(CLI), '--catalog', str(self.catalog),
-                               '--output', str(self.output if output is None else output)], capture_output=True, text=True)
+                               '--output', str(self.output if output is None else output), *flags], capture_output=True, text=True)
 
     def snapshot(self):
         return {str(p.relative_to(self.output)): p.read_bytes() if p.is_file() else None
                 for p in self.output.rglob('*')}
 
-    def success(self, revision):
+    def success(self, revision, *flags):
         folder = self.output / f'revision-{revision:03d}'
-        result = self.run_proof()
+        result = self.run_proof(flags=flags)
         report = ''.join(f'ok: {role}\n' for role in ROLES)
         self.assertEqual((result.returncode, result.stdout, result.stderr), (0,
             f'{report}{DRAFT} | {CASE}\nRevisión: {folder}\nActa: {self.output / "acta_consejo.odt"}\n'
@@ -136,11 +149,13 @@ class AdjudicacionTest(unittest.TestCase):
         self.assertEqual(sorted(p.name for p in folder.iterdir()), sorted(f'{k}.odt' for k in KINDS))
         return folder
 
-    def assert_paragraph(self, folder, kind, expected, label):
+    def paragraphs(self, folder, kind):
         with ZipFile(folder / f'{kind}.odt') as doc:
-            paragraphs = [''.join(p.itertext()) for p in body(doc).findall('text:p', NS)]
+            return [''.join(p.itertext()) for p in body(doc).findall('text:p', NS)]
+
+    def assert_paragraph(self, folder, kind, expected, label):
         with self.subTest(kind=kind, paragraph=label):
-            self.assertTrue(expected in paragraphs, 'missing expected paragraph')
+            self.assertTrue(expected in self.paragraphs(folder, kind), 'missing expected paragraph')
 
     def check_history(self):
         templates = b''.join((self.models / f'{role}.odt').read_bytes() for role in ROLES)
@@ -219,9 +234,78 @@ class AdjudicacionTest(unittest.TestCase):
         folder = self.success(1)
         self.assert_paragraph(folder, 'notificacion', f'{TITLE}: {PERSON}', 'single honorific')
         self.assert_paragraph(folder, 'notificacion', 'Se informa a Ud. que la beneficiaria ocupa el lote y queda notificada.-', 'singular notification')
-        self.assert_paragraph(folder, 'resolucion', f'Adjudicar a favor de {IDENTITY}, con domicilio ficticio en '
-                              'Calle Imaginaria 000, el inmueble.', 'adjudicataria')
-        self.assert_paragraph(folder, 'appe', f'Comparece {IDENTITY}, con domicilio ficticio, de acuerdo al expediente.', 'appearance')
+
+    def test_form_person_markers_exclude_domicile(self):
+        folder = self.success(1)
+        for kind, expected in (
+            ('appe', f'Comparece {DETAILS}, de acuerdo al expediente.'),
+            ('notificacion', f'Adjudicar a favor de {DETAILS}, el inmueble.'),
+            ('informe', f'Adjudicar a favor de {IDENTITY}, {DOMICILE}, según el informe.'),
+            ('resolucion', f'Adjudicar a favor de {IDENTITY}, {DOMICILE}, el inmueble.'),
+        ):
+            self.assert_paragraph(folder, kind, expected, 'form fields or existing narrative address')
+        for kind in ('appe', 'notificacion', 'acta_consejo'):
+            with self.subTest(kind=kind), ZipFile((self.output if kind == 'acta_consejo' else folder) / f'{kind}.odt') as doc:
+                self.assertFalse('domicilio' in ''.join(body(doc).itertext()).casefold(), 'unexpected person address')
+
+    def test_appe_has_no_leading_number(self):
+        folder = self.success(1)
+        with ZipFile(folder / 'appe.odt') as doc, ZipFile(self.models / 'appe.odt') as model:
+            source, draft = body(model), body(doc)
+            self.assertEqual([p.tag for p in draft], [source[0].tag, *[p.tag for p in source[2:]], TEXT + 'p'])
+            self.assertTrue(ET.tostring(draft[0]) == ET.tostring(source[0]), 'declarations changed')
+            self.assertEqual((draft[1].text, draft[-1].text, len(draft[-1])), (CASE, LABEL, 0))
+            self.assertTrue(''.join(draft[2].itertext()).startswith('Comparece '), 'template paragraphs reordered')
+
+    def test_optional_blocks_omit_their_own_clause(self):
+        croquis = ', y con croquis de relevamiento de la vivienda'
+        kinds = ('informe', 'resolucion')
+        default = self.success(1)
+        originals = {kind: self.paragraphs(default, kind) for kind in kinds}
+        for kind in kinds:
+            self.assertEqual(sum(croquis in p for p in originals[kind]), 1)
+            self.assertEqual(sum('su conformidad' in p for p in originals[kind]), 1)
+        for flag in ('--sin-croquis', '--sin-conformidad'):
+            with self.subTest(flag=flag):
+                self.output = self.root / flag[2:]
+                folder = self.success(1, flag)
+                for kind in kinds:
+                    clause = croquis + (' a fs. DEMO-14' if kind == 'informe' else '')
+                    expected = ([p.replace(clause, '') for p in originals[kind]] if flag == '--sin-croquis' else
+                                [p for p in originals[kind] if 'su conformidad' not in p])
+                    self.assertTrue(self.paragraphs(folder, kind) == expected, f'{kind}: optional clause or neighbors changed')
+
+    def test_person_agreement_variants(self):
+        for flags, title, names, sa, n, s, full, acta in (
+            (('--genero', 'masculino'), 'Sr.', 'Sol Ejemplo Ficticio', 'o', '', '',
+             'el Sr. Sol Ejemplo Ficticio, D.N.I. N° FIC-000, CUIL N° FIC-C000, apellido materno Modelo, de estado civil soltero',
+             'su actual ocupante, el Sr. EJEMPLO FICTICIO, Sol, D.N.I. N° FIC-000'),
+            (('--plural',), 'Sras.', 'Luna Ejemplo Ficticia y Alba Muestra Ficticia', 'a', 'n', 's',
+             f'{DETAILS}, y la Sra. Alba Muestra Ficticia, D.N.I. N° FIC-002, CUIL N° FIC-C002, de estado civil soltera',
+             'sus actuales ocupantes, la Sra. EJEMPLO FICTICIA, Luna, D.N.I. N° FIC-000 y la Sra. MUESTRA FICTICIA, Alba, D.N.I. N° FIC-002'),
+        ):
+            with self.subTest(flags=flags):
+                self.output = self.root / flags[0][2:]
+                folder = self.success(1, *flags)
+                article, indirect = ('las', 'a las') if s else ('el', 'al')
+                self.assert_paragraph(folder, 'notificacion', f'{title}: {names}', 'honorific and names')
+                self.assert_paragraph(folder, 'notificacion', f'Se informa a Ud{s}. que {article} beneficiari{sa}{s} '
+                                      f'ocupa{n} el lote y queda{n} notificad{sa}{s}.-', 'person and verb agreement')
+                self.assert_paragraph(folder, 'resolucion', f'Se dispone que {article} adjudicatari{sa}{s} '
+                                      f'quede{n} notificad{sa}{s}.', 'adjudicatario agreement')
+                for kind in ('notificacion', 'resolucion'):
+                    self.assert_paragraph(folder, kind, f'Hágase saber {indirect} adjudicatari{sa}{s}.', 'contracted article')
+                self.assert_paragraph(folder, 'appe', f'Comparece{n} {full}, de acuerdo al expediente.', 'person joins')
+                self.check_history()
+                for kind in ROLES:
+                    with self.subTest(kind=kind), ZipFile((self.output if kind == 'acta_consejo' else folder) / f'{kind}.odt') as doc:
+                        for part in ('content.xml', 'styles.xml'):
+                            text = ''.join(ET.fromstring(doc.read(part)).itertext())
+                            self.assertFalse(re.search(r'\{[A-Za-z][A-Za-z0-9_-]*\}', text), 'unresolved marker')
+                        if kind == 'acta_consejo':
+                            entry, label = body(doc)[-2:]
+                            self.assertEqual((len(entry), label.text), (1, LABEL))
+                            self.assertTrue(f'a favor de {acta}, para así' in ''.join(entry.itertext()), 'acta agreement')
 
     def test_corrected_model_joins(self):
         folder = self.success(1)

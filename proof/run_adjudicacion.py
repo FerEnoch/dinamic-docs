@@ -17,12 +17,6 @@ from zlib import error as CompressionError
 CASE = 'DEMO-ADJ-0001'
 DRAFT = 'BORRADOR SINTÉTICO'
 LABEL = f'{DRAFT} — {CASE}'
-GIVEN_NAME, SURNAME = 'Luna', 'Ejemplo Ficticia'
-PERSON = f'{GIVEN_NAME} {SURNAME}'
-TITLE = 'Sra.'
-DNI = 'FIC-000'
-ADJ_NAME = f'la {TITLE} {PERSON}'
-ADJ_ID = f'{ADJ_NAME}, D.N.I. N° {DNI}'
 ADJ_DOMICILE = 'con domicilio ficticio en Calle Imaginaria 000'
 SIGNER = 'Eco Simulado, D.N.I. N° FIC-001'
 RESIDENCE = 'quien también reside'
@@ -49,50 +43,74 @@ MARKER = re.compile(r'\{([A-Za-z][A-Za-z0-9_-]*)\}')
 MACRO_PATH = re.compile(r'(?:^|/)(?:basic|scripts|dialogs)(?:/|$)', re.I)
 MACRO_ERROR = 'macros o scripts no permitidos; guardá una copia .odt sin macros ni scripts'
 LINK_ERROR = 'relación externa no permitida; quitá el vínculo externo en Writer'
-# The 48 pilot markers are explicit; clauses own the delimiters absent from the models.
-VALUES = {
-    'ACRED_POSESION_DOCUMENTACION': ' y demás documentación adjunta a fs. DEMO-13',
-    'ACRED_POSESION_DOCUMENTACION_RESOL': ' y demás documentación adjunta',
-    'ADJ_NyA': ADJ_NAME, 'ADJ_PERS': ADJ_ID,
-    'ADJ_PERS_FINAL': f'{ADJ_ID}, {ADJ_DOMICILE},',
-    'ADJ_PERS_FINAL_APPE': f'{ADJ_ID}, con domicilio ficticio,',
-    'AL_A-LA_ADJUD_GENERO': 'a la adjudicataria', 'AL_A_LA_ADJUD_GENERO': 'a la adjudicataria',
-    'ANTEC_DOCS_FS': ' (vid. fs. DEMO-03)', 'ANTEC_FS': 'DEMO-02',
-    'ANTEC_INFO': 'no se registran antecedentes de adjudicación',
-    'ANT_CONSTATACION': ' mediante anterior constatación de fs. DEMO-12',
-    'ANT_CONSTATACION_RESOL': ' mediante anterior constatación',
-    'AVALUO_FISCAL': '$ 999 (simulado)', 'CARATULA_EXPTE': 'Expediente ficticio de Adjudicación',
-    'CONFOR_FS': 'DEMO-04',
-    'CONFOR_PFO_RESOL': (f'Que {SIGNER}, {RESIDENCE} en la vivienda en cuestión, {CONSENTS} su conformidad '
-                        'respecto a la continuidad de los trámites tendientes a la Regularización Dominial del '
-                        'inmueble, y al correspondiente otorgamiento de la Escritura Pública traslativa de '
-                        f'dominio, a favor de {ADJ_NAME}.'),
-    'CROQUIS': ', y con croquis de relevamiento de la vivienda a fs. DEMO-14',
-    'CROQUIS_RESOL': ', y con croquis de relevamiento de la vivienda',
-    # One adjudicataria, but the social report includes her household.
-    'DEL_DE-LOS_OCUPANTE-S': 'de los ocupantes', 'DEL_DE_LOS_OCUPANTE_S': 'de los ocupantes',
-    'DOMINIO': 'DOM-FIC-000', 'EL_LA_ADJUD_GENERO': 'la adjudicataria',
-    'EL_LA_BENEF_GENERO': 'la beneficiaria', 'FECHA_CONSTATACION': '01/01/2099 (simulada)',
-    'FIRMANTES': SIGNER, 'FS_CONSTATACION': 'DEMO-05', 'FS_DDJJ': 'DEMO-06',
-    'FS_GEO_y_FS_SCIT': 'DEMO-07 y DEMO-08', 'FS_NEGCIT': 'DEMO-09', 'FS_PLANILLA_SOCIAL': 'DEMO-10',
-    'GRUPO_FLIAR': ', quien reside junto a su grupo familiar ficticio', 'INFO_SOC': 'a fs. DEMO-11, ',
-    'LOTE_MANZ': LOT, 'LOTE_MANZ_NOTIFICACION': 'lote DEMO-999 de la manzana FICCIÓN',
-    'MANIFESTACION': CONSENTS, 'N': '', 'NUMERO_EXPTE': CASE,  # N/S: singular
-    'O_A_ADJ_GENERO': 'notificada', 'PADRON_MUNIC': 'PAD-FIC-000', 'PARTIDA_INM': 'PART-FIC-000',
-    'PLANO_NUM': 'PL-FIC-000', 'PLANO_OBJ': 'mensura ficticia', 'RESIDENCIA': RESIDENCE,
-    'RESPONSABLE': 'Agente Ficción', 'S': '', 'SR_SRA_ADJ_GENERO': TITLE, 'VECINAL': 'Barrio Imaginario',
-}
-
-# Mirror the supplied acta paragraph structure using only fictional case facts.
-ACTA_ENTRY = (
-    f'{CASE} (NI): Por el que se pretende la Regularización Dominial del inmueble identificado como '
-    f'lote N° {LOT_REF} de la manzana N° {BLOCK_REF}, de la vecinal denominada “{VALUES["VECINAL"]}” de esta ciudad, '
-    'con las medidas, superficie y linderos que surgen del plano de Mensura para modificación de estado '
-    f'parcelario Nº {VALUES["PLANO_NUM"]}, en el que se aconseja adjudicar dicho inmueble a favor de su actual '
-    f'ocupante, la {TITLE} {SURNAME.upper()}, {GIVEN_NAME}, D.N.I. N° {DNI}, para así, una vez cancelado el precio '
-    'de venta, proceder al otorgamiento de la Escritura Pública traslativa de dominio, con el fin de poder dar '
-    'continuidad al Programa de Regularización Dominial enmarcado en la Ordenanza Nº FIC-99999.-'
-)
+def fixture(genero, plural, sin_croquis):
+    masculino = genero == 'masculino'
+    people = (('Sol', 'Ejemplo Ficticio'), ('Río', 'Muestra Ficticio')) if masculino else (
+              ('Luna', 'Ejemplo Ficticia'), ('Alba', 'Muestra Ficticia'))
+    article, title, ending = ('el', 'Sr.', 'o') if masculino else ('la', 'Sra.', 'a')
+    group = ('los' if masculino else 'las') if plural else article
+    suffix = 's' if plural else ''
+    indirect = 'al' if group == 'el' else f'a {group}'
+    adjud = f'adjudicatari{ending}{suffix}'
+    bare, names, identities, details, acta = [], [], [], [], []
+    for (given, surname), number in zip(people[:2 if plural else 1], ('000', '002')):
+        name = f'{given} {surname}'
+        titled = f'{article} {title} {name}'
+        dni = f'D.N.I. N° FIC-{number}'
+        identity = f'{titled}, {dni}'
+        maternal = ', apellido materno Modelo' if number == '000' else ''
+        bare.append(name)
+        names.append(titled)
+        identities.append(identity)
+        details.append(f'{identity}, CUIL N° FIC-C{number}{maternal}, de estado civil solter{ending}')
+        acta.append(f'{article} {title} {surname.upper()}, {given}, {dni}')
+    adj_names = ' y '.join(names)
+    form = ', y '.join(details) + ','
+    croquis = '' if sin_croquis else ', y con croquis de relevamiento de la vivienda'
+    # The 48 pilot markers are explicit; clauses own the delimiters absent from the models.
+    values = {
+        'ACRED_POSESION_DOCUMENTACION': ' y demás documentación adjunta a fs. DEMO-13',
+        'ACRED_POSESION_DOCUMENTACION_RESOL': ' y demás documentación adjunta',
+        'ADJ_NyA': adj_names, 'ADJ_PERS': ' y '.join(identities),
+        'ADJ_PERS_FINAL': form, 'ADJ_PERS_FINAL_APPE': form,
+        'AL_A-LA_ADJUD_GENERO': f'{indirect} {adjud}', 'AL_A_LA_ADJUD_GENERO': f'{indirect} {adjud}',
+        'ANTEC_DOCS_FS': ' (vid. fs. DEMO-03)', 'ANTEC_FS': 'DEMO-02',
+        'ANTEC_INFO': 'no se registran antecedentes de adjudicación',
+        'ANT_CONSTATACION': ' mediante anterior constatación de fs. DEMO-12',
+        'ANT_CONSTATACION_RESOL': ' mediante anterior constatación',
+        'AVALUO_FISCAL': '$ 999 (simulado)', 'CARATULA_EXPTE': 'Expediente ficticio de Adjudicación',
+        'CONFOR_FS': 'DEMO-04',
+        'CONFOR_PFO_RESOL': (f'Que {SIGNER}, {RESIDENCE} en la vivienda en cuestión, {CONSENTS} su conformidad '
+                            'respecto a la continuidad de los trámites tendientes a la Regularización Dominial del '
+                            'inmueble, y al correspondiente otorgamiento de la Escritura Pública traslativa de '
+                            f'dominio, a favor de {adj_names}.'),
+        'CROQUIS': f'{croquis} a fs. DEMO-14' if croquis else '', 'CROQUIS_RESOL': croquis,
+        # The social report still includes the household, irrespective of adjudicatario count/gender.
+        'DEL_DE-LOS_OCUPANTE-S': 'de los ocupantes', 'DEL_DE_LOS_OCUPANTE_S': 'de los ocupantes',
+        'DOMINIO': 'DOM-FIC-000', 'EL_LA_ADJUD_GENERO': f'{group} {adjud}',
+        'EL_LA_BENEF_GENERO': f'{group} beneficiari{ending}{suffix}', 'FECHA_CONSTATACION': '01/01/2099 (simulada)',
+        'FIRMANTES': SIGNER, 'FS_CONSTATACION': 'DEMO-05', 'FS_DDJJ': 'DEMO-06',
+        'FS_GEO_y_FS_SCIT': 'DEMO-07 y DEMO-08', 'FS_NEGCIT': 'DEMO-09', 'FS_PLANILLA_SOCIAL': 'DEMO-10',
+        'GRUPO_FLIAR': (', quienes residen' if plural else ', quien reside') + ' junto a su grupo familiar ficticio',
+        'INFO_SOC': 'a fs. DEMO-11, ', 'LOTE_MANZ': LOT, 'LOTE_MANZ_NOTIFICACION': 'lote DEMO-999 de la manzana FICCIÓN',
+        'MANIFESTACION': CONSENTS, 'N': 'n' if plural else '', 'NUMERO_EXPTE': CASE,
+        'O_A_ADJ_GENERO': f'notificad{ending}{suffix}', 'PADRON_MUNIC': 'PAD-FIC-000', 'PARTIDA_INM': 'PART-FIC-000',
+        'PLANO_NUM': 'PL-FIC-000', 'PLANO_OBJ': 'mensura ficticia', 'RESIDENCIA': RESIDENCE,
+        'RESPONSABLE': 'Agente Ficción', 'S': suffix, 'SR_SRA_ADJ_GENERO': ('Sres.' if masculino else 'Sras.') if plural else title,
+        'VECINAL': 'Barrio Imaginario',
+    }
+    # Mirror the supplied acta paragraph structure using only fictional case facts.
+    occupants = 'sus actuales ocupantes' if plural else 'su actual ocupante'
+    entry = (
+        f'{CASE} (NI): Por el que se pretende la Regularización Dominial del inmueble identificado como '
+        f'lote N° {LOT_REF} de la manzana N° {BLOCK_REF}, de la vecinal denominada “{values["VECINAL"]}” de esta ciudad, '
+        'con las medidas, superficie y linderos que surgen del plano de Mensura para modificación de estado '
+        f'parcelario Nº {values["PLANO_NUM"]}, en el que se aconseja adjudicar dicho inmueble a favor de '
+        f'{occupants}, {" y ".join(acta)}, para así, una vez cancelado el precio '
+        'de venta, proceder al otorgamiento de la Escritura Pública traslativa de dominio, con el fin de poder dar '
+        'continuidad al Programa de Regularización Dominial enmarcado en la Ordenanza Nº FIC-99999.-'
+    )
+    return values, ' y '.join(bare), entry
 
 
 class ProofError(Exception):
@@ -121,7 +139,7 @@ def text_nodes(node):
                 yield None  # Spaces, tabs, breaks and nested blocks cannot join a marker.
 
 
-def replace_markers(story, values):
+def replace_markers(story, values, omit=None):
     changed = False
     for paragraph in story.getElementsByTagNameNS(TEXT, 'p'):
         nodes = list(text_nodes(paragraph))
@@ -131,23 +149,48 @@ def replace_markers(story, values):
             spans.append((offset, offset + len(text)))
             offset += len(text)
         # Work right-to-left so original offsets stay valid for earlier markers.
+        discard = False
         for match in reversed(list(MARKER.finditer(''.join(original)))):
             key = match[1]
             if key not in values:
                 raise ProofError(f'marcador desconocido {match[0]}; restaurá el token exacto del modelo')
+            discard |= key == omit
             for node, (start, end) in zip(nodes, spans):
                 if start < end and start < match.end() and end > match.start():
                     value = values[key] if start <= match.start() else ''
                     node.data = node.data[:max(0, match.start() - start)] + value + node.data[match.end() - start:]
             changed = True
+        if discard:  # Validate all markers first, including those in an omitted paragraph.
+            paragraph.parentNode.removeChild(paragraph)
     return changed
+
+
+def remove_appe_leading_number(doc, body, styles):
+    # The APPE model starts with one empty numbered list item after its sequence declarations.
+    lead = next((el for el in elements(body) if (el.namespaceURI, el.localName) != (TEXT, 'sequence-decls')), None)
+    if lead is None or (lead.namespaceURI, lead.localName) != (TEXT, 'list'):
+        return
+    items = list(elements(lead))
+    if len(items) != 1 or (items[0].namespaceURI, items[0].localName) != (TEXT, 'list-item'):
+        return
+    paragraphs = list(elements(items[0]))
+    if len(paragraphs) != 1 or (paragraphs[0].namespaceURI, paragraphs[0].localName) != (TEXT, 'p'):
+        return
+    if any(child.nodeType == Node.ELEMENT_NODE or getattr(child, 'data', '').strip() for child in paragraphs[0].childNodes):
+        return
+    style_name = lead.getAttributeNS(TEXT, 'style-name')
+    if style_name and any(level.getAttributeNS(TEXT, 'level') == '1' and level.getAttributeNS(STYLE, 'num-format')
+                          for part in (doc, styles) for style in part.getElementsByTagNameNS(TEXT, 'list-style')
+                          if style.getAttributeNS(STYLE, 'name') == style_name
+                          for level in style.getElementsByTagNameNS(TEXT, 'list-level-style-number')):
+        body.removeChild(lead)
 
 
 def fragment(doc, xml):
     return doc.importNode(parse_xml(xml).documentElement, True)
 
 
-def append_acta(doc, body, styles):
+def append_acta(doc, body, styles, paragraph):
     root = doc.documentElement
     used = {el.getAttributeNS(STYLE, 'name') for part in (doc, styles) for el in part.getElementsByTagName('*')}
     prefix = 'ProofActa'
@@ -174,7 +217,7 @@ def append_acta(doc, body, styles):
     entry = fragment(doc, f'<text:list xmlns:text="{TEXT}" text:style-name="{prefix}List"><text:list-item>'
                      f'<text:p text:style-name="{prefix}Entry"><text:span text:style-name="{prefix}Lead">'
                      'Expte:</text:span><text:tab/></text:p></text:list-item></text:list>')
-    entry.getElementsByTagNameNS(TEXT, 'p')[0].appendChild(doc.createTextNode(ACTA_ENTRY))
+    entry.getElementsByTagNameNS(TEXT, 'p')[0].appendChild(doc.createTextNode(paragraph))
     body.appendChild(entry)
 
 
@@ -228,7 +271,7 @@ def validate_package(source):
     return parts, docs[MAIN], docs[STYLES]
 
 
-def render(path, kind):
+def render(path, kind, values, acta_entry, omit):
     try:
         if path.suffix.lower() == '.docx':
             raise ProofError('no se admite .docx; guardá la plantilla como .odt en Writer')
@@ -238,8 +281,6 @@ def render(path, kind):
             raise ValueError('not a regular file')
         template_bytes = path.read_bytes()
         buffer = BytesIO()
-        # The notification has its own separate title marker before the bare name.
-        values = dict(VALUES, ADJ_NyA=PERSON) if kind == 'notificacion' else VALUES
         with ZipFile(BytesIO(template_bytes)) as source:
             parts, doc, styles = validate_package(source)
             containers = [el for el in elements(doc.documentElement) if (el.namespaceURI, el.localName) == (OFFICE, 'body')]
@@ -247,7 +288,9 @@ def render(path, kind):
             if len(bodies) != 1 or (bodies[0].namespaceURI, bodies[0].localName) != (OFFICE, 'text'):
                 raise ValueError('document body')
             body = bodies[0]
-            replace_markers(body, values)
+            if kind == 'appe':
+                remove_appe_leading_number(doc, body, styles)
+            replace_markers(body, values, omit)
             for name, part in ((MAIN, doc), (STYLES, styles)):
                 changed = False
                 for page in part.getElementsByTagNameNS(STYLE, 'master-page'):
@@ -255,7 +298,7 @@ def render(path, kind):
                 if name == STYLES and changed:
                     parts[STYLES] = styles.toxml(encoding='UTF-8')
             if kind == 'acta_consejo':
-                append_acta(doc, body, styles)
+                append_acta(doc, body, styles, acta_entry)
             label = fragment(doc, f'<text:p xmlns:text="{TEXT}"/>')
             label.appendChild(doc.createTextNode(LABEL))
             body.appendChild(label)
@@ -281,12 +324,19 @@ def templates(catalog):
         raise ProofError('catálogo local inválido; se requieren cinco rutas .local') from None
 
 
-def prepare_templates(catalog):
+def prepare_templates(args):
+    values, bare_names, acta_entry = fixture(args.genero, args.plural, args.sin_croquis)
+    optional = {'informe': 'CONFOR_FS', 'resolucion': 'CONFOR_PFO_RESOL'} if args.sin_conformidad else {}
     drafts, report = {}, []
     digest = sha256()
-    for kind, path in sorted(templates(catalog).items()):
+    for kind, path in sorted(templates(args.catalog).items()):
+        variants = values
+        if kind == 'notificacion':  # An independent honorific precedes the bare names.
+            variants = dict(values, ADJ_NyA=bare_names)
+        elif kind in ('informe', 'resolucion'):  # Preserve this existing narrative, not form data.
+            variants = dict(values, ADJ_PERS_FINAL=f'{values["ADJ_PERS"]}, {ADJ_DOMICILE},')
         try:
-            template_bytes, draft = render(path, kind)
+            template_bytes, draft = render(path, kind, variants, acta_entry, optional.get(kind))
         except ProofError as error:
             report.append(f'error: {kind}: {error}')
         else:
@@ -345,10 +395,15 @@ def main():
     parser.add_argument('--output', required=True, type=Path, help='Carpeta descartable: nueva, vacía o de esta prueba.')
     parser.add_argument('--catalog', default=CATALOG, type=Path,
                         help='Catálogo de cinco .odt locales editables; por defecto plantillas-piloto.json en la raíz.')
+    parser.add_argument('--sin-croquis', action='store_true', help='Omití la cláusula del croquis del informe y la resolución.')
+    parser.add_argument('--sin-conformidad', action='store_true', help='Omití el párrafo de conformidad del informe y la resolución.')
+    parser.add_argument('--genero', choices=('femenino', 'masculino'), default='femenino',
+                        help='Género de los adjudicatarios ficticios (por defecto, femenino).')
+    parser.add_argument('--plural', action='store_true', help='Usá dos adjudicatarios ficticios en vez de uno.')
     args = parser.parse_args()
     output = args.output.absolute()
     try:
-        drafts, plantillas, report = prepare_templates(args.catalog)
+        drafts, plantillas, report = prepare_templates(args)
         if len(drafts) != len(report):
             print(*report, sep='\n', file=sys.stderr)
             return 1
