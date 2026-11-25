@@ -91,7 +91,7 @@ class AdjudicacionTest(unittest.TestCase):
                             '<text:list-item><text:p text:style-name="Numbered">Fundamento de prueba.</text:p></text:list-item>'
                             '<text:list-item><text:p text:style-name="Numbered">Otro fundamento.</text:p></text:list-item>'
                             '</text:list>')
-            content += paragraph('Se resuelve:') + paragraph('Adjudicar a favor de {ADJ_PERS_FINAL} el inmueble.')
+            content += paragraph('Se resuelve:') + paragraph('Adjudicar a favor de <text:span>{ADJ_PERS_FINAL}</text:span> el inmueble.')
             content += paragraph('Se dispone que {EL_LA_ADJUD_GENERO} quede{N} {O_A_ADJ_GENERO}.')
             content += paragraph('Hágase saber {AL_A-LA_ADJUD_GENERO}.')
         elif kind == 'notificacion':
@@ -176,11 +176,10 @@ class AdjudicacionTest(unittest.TestCase):
             'estado': DRAFT, 'plantillas': sha256(templates).hexdigest(), 'acta': sha256(acta).hexdigest(),
         })
 
-    def test_acta_list_and_template_revisions(self):
-        self.success(1)
+    def check_unchanged_rerun(self, *flags):
         first = self.snapshot()
         self.assertEqual(len(first), 7)
-        self.success(2)
+        self.success(2, *flags)
         second = self.snapshot()
         self.assertEqual(len(second), 12)
         self.assertTrue({path: second[path] for path in first} == first, 'first revision, acta or history changed')
@@ -188,6 +187,11 @@ class AdjudicacionTest(unittest.TestCase):
             with self.subTest(role=kind):
                 self.assertTrue(first[f'revision-001/{kind}.odt'] == second[f'revision-002/{kind}.odt'],
                                 'repeated draft differs')
+        return second
+
+    def test_acta_list_and_template_revisions(self):
+        self.success(1)
+        second = self.check_unchanged_rerun()
         self.check_history()
         with ZipFile(self.output / 'acta_consejo.odt') as acta, ZipFile(self.models / 'acta_consejo.odt') as model:
             text = body(acta)
@@ -316,14 +320,32 @@ class AdjudicacionTest(unittest.TestCase):
                                 [p for p in originals[kind] if 'su conformidad' not in p])
                     self.assertTrue(self.paragraphs(folder, kind) == expected, f'{kind}: optional clause or neighbors changed')
 
+    def test_masculine_de_el_contracts(self):
+        folder = self.success(1, '--genero', 'masculino')
+        uncontracted = re.compile(r'\bde\s+el\b', re.I)
+        for kind in ROLES:
+            with ZipFile((self.output if kind == 'acta_consejo' else folder) / f'{kind}.odt') as doc:
+                for part in ('content.xml', 'styles.xml'):
+                    with self.subTest(kind=kind, part=part):
+                        paragraphs = (p for p in ET.fromstring(doc.read(part)).iter() if p.tag in (TEXT + 'p', TEXT + 'h'))
+                        self.assertFalse(any(uncontracted.search(''.join(p.itertext())) for p in paragraphs),
+                                         'uncontracted masculine article')
+        for kind in ('informe', 'resolucion', 'notificacion'):
+            with self.subTest(kind=kind):
+                ps = self.paragraphs(folder, kind)
+                self.assertEqual(sum(p.startswith('Adjudicar a favor del Sr. ') for p in ps), 1)
+                if kind != 'notificacion':
+                    self.assertEqual(sum('su conformidad' in p and 'a favor del Sr. ' in p for p in ps), 1)
+
     def test_person_agreement_variants(self):
         for flags, title, names, sa, n, s, full, acta in (
             (('--genero', 'masculino'), 'Sr.', 'Sol Ejemplo Ficticio', 'o', '', '',
              'el Sr. Sol Ejemplo Ficticio, D.N.I. N° FIC-000, CUIL N° FIC-C000, apellido materno Modelo, de estado civil soltero',
              'su actual ocupante, el Sr. EJEMPLO FICTICIO, Sol, D.N.I. N° FIC-000'),
             (('--plural',), 'Sras.', 'Luna Ejemplo Ficticia y Alba Muestra Ficticia', 'a', 'n', 's',
-             f'{DETAILS}, y la Sra. Alba Muestra Ficticia, D.N.I. N° FIC-002, CUIL N° FIC-C002, de estado civil soltera',
-             'sus actuales ocupantes, la Sra. EJEMPLO FICTICIA, Luna, D.N.I. N° FIC-000 y la Sra. MUESTRA FICTICIA, Alba, D.N.I. N° FIC-002'),
+             f'{DETAILS}, y la Sra. Alba Muestra Ficticia, D.N.I. N° FIC-002, CUIL N° FIC-C002, apellido materno Ensayo, de estado civil soltera',
+             'sus actuales ocupantes, la Sra. EJEMPLO FICTICIA MODELO, Luna, D.N.I. N° FIC-000 y '
+             'la Sra. MUESTRA FICTICIA ENSAYO, Alba, D.N.I. N° FIC-002'),
         ):
             with self.subTest(flags=flags):
                 self.output = self.root / flags[0][2:]
@@ -337,6 +359,11 @@ class AdjudicacionTest(unittest.TestCase):
                 for kind in ('notificacion', 'resolucion'):
                     self.assert_paragraph(folder, kind, f'Hágase saber {indirect} adjudicatari{sa}{s}.', 'contracted article')
                 self.assert_paragraph(folder, 'appe', f'Comparece{n} {full}, de acuerdo al expediente.', 'person joins')
+                if s:
+                    for kind, end in (('informe', 'según el informe.'), ('resolucion', 'el inmueble.'),
+                                      ('notificacion', 'el inmueble.')):
+                        self.assert_paragraph(folder, kind, f'Adjudicar a favor de {full}, {end}', 'person joins')
+                self.check_unchanged_rerun(*flags)
                 self.check_history()
                 for kind in ROLES:
                     with self.subTest(kind=kind), ZipFile((self.output if kind == 'acta_consejo' else folder) / f'{kind}.odt') as doc:
@@ -344,8 +371,12 @@ class AdjudicacionTest(unittest.TestCase):
                             text = ''.join(ET.fromstring(doc.read(part)).itertext())
                             self.assertFalse(re.search(r'\{[A-Za-z][A-Za-z0-9_-]*\}', text), 'unresolved marker')
                         if kind == 'acta_consejo':
-                            entry, label = body(doc)[-2:]
-                            self.assertEqual((len(entry), label.text), (1, LABEL))
+                            draft = body(doc)
+                            entry, label = draft[-2:]
+                            self.assertEqual((entry.tag, len(entry), label.tag, len(label)), (TEXT + 'list', 1, TEXT + 'p', 0))
+                            self.assertEqual(len(list(draft.iter(TEXT + 'list'))), 1)
+                            self.assertTrue(label.text == LABEL and sum(p.text == LABEL for p in draft) == 1,
+                                            'expected exactly one acta label')
                             self.assertTrue(f'a favor de {acta}, para así' in ''.join(entry.itertext()), 'acta agreement')
 
     def test_corrected_model_joins(self):

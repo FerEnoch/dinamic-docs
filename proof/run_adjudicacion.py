@@ -44,26 +44,27 @@ MACRO_ERROR = 'macros o scripts no permitidos; guardá una copia .odt sin macros
 LINK_ERROR = 'relación externa no permitida; quitá el vínculo externo en Writer'
 def fixture(genero, plural, sin_croquis):
     masculino = genero == 'masculino'
-    people = (('Sol', 'Ejemplo Ficticio'), ('Río', 'Muestra Ficticio')) if masculino else (
-              ('Luna', 'Ejemplo Ficticia'), ('Alba', 'Muestra Ficticia'))
+    people = (('Sol', 'Ejemplo Ficticio', 'Modelo'), ('Río', 'Muestra Ficticio', 'Ensayo')) if masculino else (
+              ('Luna', 'Ejemplo Ficticia', 'Modelo'), ('Alba', 'Muestra Ficticia', 'Ensayo'))
     article, title, ending = ('el', 'Sr.', 'o') if masculino else ('la', 'Sra.', 'a')
     group = ('los' if masculino else 'las') if plural else article
     suffix = 's' if plural else ''
     indirect = 'al' if group == 'el' else f'a {group}'
     adjud = f'adjudicatari{ending}{suffix}'
     bare, names, identities, details, acta = [], [], [], [], []
-    for (given, surname), number in zip(people[:2 if plural else 1], ('000', '002')):
+    for (given, surname, maternal), number in zip(people[:2 if plural else 1], ('000', '002')):
         name = f'{given} {surname}'
         titled = f'{article} {title} {name}'
         dni = f'D.N.I. N° FIC-{number}'
         identity = f'{titled}, {dni}'
-        maternal = ', apellido materno Modelo' if number == '000' else ''
         bare.append(name)
         names.append(titled)
         identities.append(identity)
-        details.append(f'{identity}, CUIL N° FIC-C{number}{maternal}, de estado civil solter{ending}')
-        acta.append(f'{article} {title} {surname.upper()}, {given}, {dni}')
+        details.append(f'{identity}, CUIL N° FIC-C{number}, apellido materno {maternal}, de estado civil solter{ending}')
+        acta_surname = f'{surname} {maternal}' if plural else surname
+        acta.append(f'{article} {title} {acta_surname.upper()}, {given}, {dni}')
     adj_names = ' y '.join(names)
+    de_adj_names = f'del {adj_names[3:]}' if group == 'el' else f'de {adj_names}'
     form = ', y '.join(details) + ','
     croquis = '' if sin_croquis else ', y con croquis de relevamiento de la vivienda'
     # The 48 pilot markers are explicit; clauses own the delimiters absent from the models.
@@ -82,7 +83,7 @@ def fixture(genero, plural, sin_croquis):
         'CONFOR_PFO_RESOL': (f'Que {SIGNER}, {RESIDENCE} en la vivienda en cuestión, {CONSENTS} su conformidad '
                             'respecto a la continuidad de los trámites tendientes a la Regularización Dominial del '
                             'inmueble, y al correspondiente otorgamiento de la Escritura Pública traslativa de '
-                            f'dominio, a favor de {adj_names}.'),
+                            f'dominio, a favor {de_adj_names}.'),
         'CROQUIS': f'{croquis} a fs. DEMO-14' if croquis else '', 'CROQUIS_RESOL': croquis,
         # The social report still includes the household, irrespective of adjudicatario count/gender.
         'DEL_DE-LOS_OCUPANTE-S': 'de los ocupantes', 'DEL_DE_LOS_OCUPANTE_S': 'de los ocupantes',
@@ -138,7 +139,7 @@ def text_nodes(node):
                 yield None  # Spaces, tabs, breaks and nested blocks cannot join a marker.
 
 
-def replace_markers(story, values, omit=None):
+def replace_markers(story, values, omit=None, *, contract_de_el=False):
     changed = False
     for paragraph in story.getElementsByTagNameNS(TEXT, 'p'):
         nodes = list(text_nodes(paragraph))
@@ -149,15 +150,22 @@ def replace_markers(story, values, omit=None):
             offset += len(text)
         # Work right-to-left so original offsets stay valid for earlier markers.
         discard = False
-        for match in reversed(list(MARKER.finditer(''.join(original)))):
+        text = ''.join(original)
+        for match in reversed(list(MARKER.finditer(text))):
             key = match[1]
             if key not in values:
                 raise ProofError(f'marcador desconocido {match[0]}; restaurá el token exacto del modelo')
             discard |= key == omit
+            begin, value = match.start(), values[key]
+            if contract_de_el and value.startswith('el '):
+                # v1 contracts «de el». Keep the marker's style even when «de » is in another run.
+                prefix = re.search(r'\bde( +)$', text[:begin], re.I)
+                if prefix:
+                    begin, value = prefix.start(1), 'l' + value[2:]
             for node, (start, end) in zip(nodes, spans):
-                if start < end and start < match.end() and end > match.start():
-                    value = values[key] if start <= match.start() else ''
-                    node.data = node.data[:max(0, match.start() - start)] + value + node.data[match.end() - start:]
+                if start < end and start < match.end() and end > begin:
+                    replacement = value if start <= match.start() < end else ''
+                    node.data = node.data[:max(0, begin - start)] + replacement + node.data[match.end() - start:]
             changed = True
         if discard:  # Validate all markers first, including those in an omitted paragraph.
             paragraph.parentNode.removeChild(paragraph)
@@ -291,7 +299,7 @@ def validate_package(source):
     return parts, docs[MAIN], docs[STYLES]
 
 
-def render(path, kind, values, acta_entry, omit):
+def render(path, kind, values, acta_entry, omit, *, contract_de_el):
     try:
         if path.suffix.lower() == '.docx':
             raise ProofError('no se admite .docx; guardá la plantilla como .odt en Writer')
@@ -310,11 +318,11 @@ def render(path, kind, values, acta_entry, omit):
             body = bodies[0]
             if kind == 'appe':
                 remove_appe_leading_number(doc, body, styles)
-            replace_markers(body, values, omit)
+            replace_markers(body, values, omit, contract_de_el=contract_de_el)
             for name, part in ((MAIN, doc), (STYLES, styles)):
                 changed = False
                 for page in part.getElementsByTagNameNS(STYLE, 'master-page'):
-                    changed |= replace_markers(page, values)
+                    changed |= replace_markers(page, values, contract_de_el=contract_de_el)
                 if name == STYLES and changed:
                     parts[STYLES] = styles.toxml(encoding='UTF-8')
             if kind == 'acta_consejo':
@@ -348,6 +356,7 @@ def templates(catalog):
 
 def prepare_templates(args):
     values, bare_names, acta_entry = fixture(args.genero, args.plural, args.sin_croquis)
+    contract_de_el = args.genero == 'masculino' and not args.plural
     optional = {'informe': 'CONFOR_FS', 'resolucion': 'CONFOR_PFO_RESOL'} if args.sin_conformidad else {}
     drafts, report = {}, []
     digest = sha256()
@@ -356,7 +365,8 @@ def prepare_templates(args):
         if kind == 'notificacion':  # An independent honorific precedes the bare names.
             variants = dict(values, ADJ_NyA=bare_names)
         try:
-            template_bytes, draft = render(path, kind, variants, acta_entry, optional.get(kind))
+            template_bytes, draft = render(path, kind, variants, acta_entry, optional.get(kind),
+                                           contract_de_el=contract_de_el)
         except ProofError as error:
             report.append(f'error: {kind}: {error}')
         else:

@@ -38,7 +38,7 @@ lote y manzana, vecinal, plano de mensura, consejo de adjudicar a la ocupante
 continuidad del programa con su ordenanza, cerrando con `.-`. Los datos son
 ficticios. Con las mismas plantillas y opciones, las revisiones son idénticas
 entre sí y el acta y el historial conservan sus bytes. Usá una salida nueva para
-T20. El cotejo con la referencia autorizada requiere el OK directo del usuario (T3).
+cada control. El cotejo con la referencia autorizada requiere el OK directo del usuario (T3).
 
 La corrida base usa una adjudicataria e incluye el croquis y la conformidad.
 `--sin-croquis` omite solo la cláusula del croquis; `--sin-conformidad` quita el
@@ -53,6 +53,12 @@ python3 -B proof/run_adjudicacion.py --output "$variantes/sin-conformidad" --sin
 python3 -B proof/run_adjudicacion.py --output "$variantes/masculino" --genero masculino
 python3 -B proof/run_adjudicacion.py --output "$variantes/plural" --plural
 ```
+
+Para T22, ejecutá dos veces cada comando de `masculino` y `plural` con su misma
+salida. En Writer, controlá «del Sr.» en masculino y el apellido materno de cada
+persona en plural: como dato personal en el informe, la resolución y APPE, y
+junto al apellido antes del nombre y el DNI en el acta. Cada salida debe conservar
+la primera revisión, una única entrada y rótulo en el acta y un solo registro de historial.
 
 El domicilio no es un dato del formulario y no debe aparecer en ningún documento,
 incluidos el informe y la resolución. Los datos personales llevan nombre, DNI,
