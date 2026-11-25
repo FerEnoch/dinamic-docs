@@ -5,7 +5,7 @@ Este script de Python 3 (solo biblioteca estándar) genera el caso ficticio fijo
 motor de producción ni afirma paridad con v1.** No implementa interfaz ni decide
 la tecnología de la aplicación futura.
 
-## Dos corridas con las plantillas piloto ODT y cotejo en Writer (T11)
+## Dos corridas con las plantillas piloto ODT y control en Writer (T14)
 
 Por cada rol del catálogo, abrí el modelo en Writer y guardá una copia local
 como **Texto ODF (`.odt`)**. Actualizá las cinco rutas `.local` para apuntar a esas
@@ -28,10 +28,14 @@ Esperá `revision-001/` y `revision-002/`, cada una con `informe.odt`,
 `acta_consejo.odt` y un `historial.json` de un expediente en la raíz de salida.
 En Writer, cotejá el encabezado, el pie, la leyenda del año y la numeración con
 el modelo convertido. El rótulo de borrador va en su propio párrafo al final del
-cuerpo, fuera del membrete. Verificá la única entrada de lista del acta, el
-tratamiento singular, las uniones de las frases y el documento ficticio de
-conformidad. Con las mismas plantillas, ni la primera revisión ni el acta ni el
-historial cambian. El cotejo con la referencia autorizada sigue pendiente (T3).
+cuerpo, fuera del membrete. Verificá una única entrada de lista nueva en el
+acta, con tabulación después de `Expte:`. El párrafo adapta la formulación de
+Adjudicación de v1: número y carátula, antecedentes, individualización del
+inmueble, adjudicataria (tratamiento singular, documento y domicilio), normativa
+ficticia y consejo de adjudicar y escriturar al cancelarse el precio. Con las
+mismas plantillas, la primera revisión, el acta y el historial conservan sus
+bytes. El cotejo con la referencia autorizada requiere el OK directo del
+usuario (T3).
 
 ## Editar las plantillas en su carpeta
 

@@ -65,8 +65,11 @@ class AdjudicacionTest(unittest.TestCase):
     def template(self, kind, *, macro=False, external=False, unknown=False, year=2026, mime=MIME):
         acta = kind == 'acta_consejo'
         letterhead = LETTERHEAD.replace('2026 |', f'{year} |')
-        content = paragraph('RESOLUCIÓN Nº<text:tab/>____') + RESOLUTION_CASE if kind == 'resolucion' else paragraph(
-            'Acta base' if acta else '{NUMERO_EXPTE}')
+        content = paragraph('{NUMERO_EXPTE}')
+        if acta:
+            content = '<text:sequence-decls/>' + paragraph('Acta base') + paragraph('Temario ficticio')
+        elif kind == 'resolucion':
+            content = paragraph('RESOLUCIÓN Nº<text:tab/>____') + RESOLUTION_CASE
         if kind == 'informe':
             content += paragraph('Que el informe indica que {ANTEC_INFO} respecto al lote en cuestión{ANTEC_DOCS_FS}.-')
             content += paragraph(POSSESSION % ('', '') + '.-')
@@ -142,8 +145,10 @@ class AdjudicacionTest(unittest.TestCase):
     def check_history(self):
         templates = b''.join((self.models / f'{role}.odt').read_bytes() for role in ROLES)
         acta = (self.output / 'acta_consejo.odt').read_bytes()
-        self.assertEqual(json.loads((self.output / 'historial.json').read_text()), {
-            CASE: {'estado': DRAFT, 'plantillas': sha256(templates).hexdigest(), 'acta': sha256(acta).hexdigest()},
+        records = json.loads((self.output / 'historial.json').read_text(), object_pairs_hook=list)
+        self.assertEqual([case for case, _ in records], [CASE])
+        self.assertEqual(dict(records[0][1]), {
+            'estado': DRAFT, 'plantillas': sha256(templates).hexdigest(), 'acta': sha256(acta).hexdigest(),
         })
 
     def test_acta_list_and_template_revisions(self):
@@ -155,25 +160,33 @@ class AdjudicacionTest(unittest.TestCase):
         self.assertEqual(len(second), 12)
         self.assertTrue({path: second[path] for path in first} == first, 'first revision, acta or history changed')
         self.check_history()
-        with ZipFile(self.output / 'acta_consejo.odt') as acta:
+        with ZipFile(self.output / 'acta_consejo.odt') as acta, ZipFile(self.models / 'acta_consejo.odt') as model:
             text = body(acta)
-            self.assertEqual([p.tag for p in text], [TEXT + 'p', TEXT + 'list', TEXT + 'p'])
-            self.assertEqual(text[0].text, 'Acta base')
-            self.assertEqual(text[-1].text, LABEL)
-            self.assertEqual(len(text[1]), 1, 'expected a single acta list item')
-            entry = text[1].find('text:list-item/text:p', NS)
-            self.assertIsNotNone(entry.find('.//text:tab', NS), 'expected an expediente tab in the acta entry')
+            self.assertTrue([ET.tostring(p) for p in text[:-2]] == [ET.tostring(p) for p in body(model)],
+                            'acta template body changed')
+            acta_list, label = text[-2:]
+            self.assertEqual((acta_list.tag, label.tag, label.text, len(label)), (TEXT + 'list', TEXT + 'p', LABEL, 0))
+            self.assertEqual([p.tag for p in acta_list.iter()],
+                             [TEXT + tag for tag in ('list', 'list-item', 'p', 'span', 'tab')])
+            entry = acta_list[0][0]
+            self.assertTrue(not entry.text and entry[0].text == 'Expte:' and not entry[0].tail and not entry[1].text,
+                            'expected Expte immediately followed by a single tab')
             styles = ET.fromstring(acta.read('content.xml')).find('office:automatic-styles', NS)
-            list_style = text[1].get(TEXT + 'style-name')
+            list_style = acta_list.get(TEXT + 'style-name')
             style = styles.find(f'text:list-style[@style:name="{list_style}"]/text:list-level-style-bullet', NS)
             self.assertIsNotNone(style, 'missing acta list style')
-            self.assertTrue(''.join(entry.itertext()) == (
-                f'Expte:{CASE} — Expediente ficticio de Adjudicación. Según el informe de regularización ficticio, no se '
-                'registran antecedentes de adjudicación. Se pretende la Regularización Dominial del inmueble identificado '
-                'como lote DEMO-999, manzana FICCIÓN, de la vecinal denominada “Barrio Imaginario”, con las medidas, '
-                'superficie y linderos que surgen del plano de mensura ficticia Nº PL-FIC-000; se aconseja adjudicar dicho '
-                f'inmueble a favor de su actual ocupante, {IDENTITY}, para así, una vez cancelado el precio de venta, '
-                'proceder al otorgamiento de la Escritura Pública traslativa de dominio.'), 'acta entry changed')
+            with self.subTest(check='v1-style acta paragraph order and connectors'):
+                self.assertTrue(entry[1].tail == (
+                    f'{CASE}, caratulado “Expediente ficticio de Adjudicación”. Según el informe de regularización '
+                    'ficticio, no se registran antecedentes de adjudicación. Por este expediente se pretende la '
+                    'Regularización Dominial del inmueble identificado como lote DEMO-999, manzana FICCIÓN, de la '
+                    'vecinal denominada “Barrio Imaginario” de esta ciudad, con las medidas, superficie y linderos '
+                    'que surgen del plano de mensura ficticia Nº PL-FIC-000. '
+                    f'Su actual ocupante es {IDENTITY}, con domicilio ficticio en Calle Imaginaria 000. '
+                    'Con el fin de poder dar continuidad al Programa de Regularización Dominial enmarcado en la '
+                    'Ordenanza Nº FIC-11631, se aconseja adjudicar dicho inmueble a favor de la adjudicataria, '
+                    'para así, una vez cancelado el precio de venta, proceder al otorgamiento de la Escritura '
+                    'Pública traslativa de dominio.-'), 'acta paragraph did not match the expected v1-style text')
 
         self.template('resolucion', year=2027)  # Edit the .local copy in the template folder.
         third = self.success(3)

@@ -21,6 +21,7 @@ PERSON = 'Luna Ejemplo Ficticia'
 TITLE = 'Sra.'
 ADJ_NAME = f'la {TITLE} {PERSON}'
 ADJ_ID = f'{ADJ_NAME}, D.N.I. N° FIC-000'
+ADJ_DOMICILE = 'con domicilio ficticio en Calle Imaginaria 000'
 SIGNER = 'Eco Simulado, D.N.I. N° FIC-001'
 RESIDENCE = 'quien también reside'
 CONSENTS = 'manifiesta'
@@ -50,7 +51,7 @@ VALUES = {
     'ACRED_POSESION_DOCUMENTACION': ' y demás documentación adjunta a fs. DEMO-13',
     'ACRED_POSESION_DOCUMENTACION_RESOL': ' y demás documentación adjunta',
     'ADJ_NyA': ADJ_NAME, 'ADJ_PERS': ADJ_ID,
-    'ADJ_PERS_FINAL': f'{ADJ_ID}, con domicilio ficticio en Calle Imaginaria 000,',
+    'ADJ_PERS_FINAL': f'{ADJ_ID}, {ADJ_DOMICILE},',
     'ADJ_PERS_FINAL_APPE': f'{ADJ_ID}, con domicilio ficticio,',
     'AL_A-LA_ADJUD_GENERO': 'a la adjudicataria', 'AL_A_LA_ADJUD_GENERO': 'a la adjudicataria',
     'ANTEC_DOCS_FS': ' (vid. fs. DEMO-03)', 'ANTEC_FS': 'DEMO-02',
@@ -79,13 +80,18 @@ VALUES = {
     'RESPONSABLE': 'Agente Ficción', 'S': '', 'SR_SRA_ADJ_GENERO': TITLE, 'VECINAL': 'Barrio Imaginario',
 }
 
+# Adapt the v1 Adjudicación formula to the single fictional case, not the other procedures.
 ACTA_ENTRY = (
-    f'{CASE} — {VALUES["CARATULA_EXPTE"]}. Según el informe de regularización ficticio, {VALUES["ANTEC_INFO"]}. '
-    f'Se pretende la Regularización Dominial del inmueble identificado como {LOT}, de la vecinal denominada '
-    f'“{VALUES["VECINAL"]}”, con las medidas, superficie y linderos que surgen del plano de {VALUES["PLANO_OBJ"]} '
-    f'Nº {VALUES["PLANO_NUM"]}; se aconseja adjudicar dicho inmueble a favor de su actual ocupante, {ADJ_ID}, '
+    f'{CASE}, caratulado “{VALUES["CARATULA_EXPTE"]}”. '
+    f'Según el informe de regularización ficticio, {VALUES["ANTEC_INFO"]}. '
+    f'Por este expediente se pretende la Regularización Dominial del inmueble identificado como {LOT}, '
+    f'de la vecinal denominada “{VALUES["VECINAL"]}” de esta ciudad, con las medidas, superficie y linderos '
+    f'que surgen del plano de {VALUES["PLANO_OBJ"]} Nº {VALUES["PLANO_NUM"]}. '
+    f'Su actual ocupante es {ADJ_ID}, {ADJ_DOMICILE}. '
+    'Con el fin de poder dar continuidad al Programa de Regularización Dominial enmarcado en la '
+    f'Ordenanza Nº FIC-11631, se aconseja adjudicar dicho inmueble a favor de {VALUES["EL_LA_ADJUD_GENERO"]}, '
     'para así, una vez cancelado el precio de venta, proceder al otorgamiento de la Escritura Pública '
-    'traslativa de dominio.'
+    'traslativa de dominio.-'
 )
 
 
