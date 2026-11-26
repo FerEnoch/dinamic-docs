@@ -52,13 +52,16 @@ python3 -B proof/run_adjudicacion.py --output "$variantes/sin-croquis" --sin-cro
 python3 -B proof/run_adjudicacion.py --output "$variantes/sin-conformidad" --sin-conformidad
 python3 -B proof/run_adjudicacion.py --output "$variantes/masculino" --genero masculino
 python3 -B proof/run_adjudicacion.py --output "$variantes/plural" --plural
+python3 -B proof/run_adjudicacion.py --output "$variantes/masculino-plural" --genero masculino --plural
 ```
 
-Para T22, ejecutá dos veces cada comando de `masculino` y `plural` con su misma
-salida. En Writer, controlá «del Sr.» en masculino y el apellido materno de cada
-persona en plural: como dato personal en el informe, la resolución y APPE, y
-junto al apellido antes del nombre y el DNI en el acta. Cada salida debe conservar
-la primera revisión, una única entrada y rótulo en el acta y un solo registro de historial.
+Para T22 (`masculino` y `plural`) y T24 (`masculino-plural`), ejecutá dos veces
+cada comando con su misma salida. En Writer, controlá «del Sr.» en masculino
+singular y plural, sin «de el» en los borradores, incluida la conformidad.
+Verificá el apellido materno de cada persona en plural: como dato personal en
+el informe, la resolución y APPE, y junto al apellido antes del nombre y el DNI
+en el acta. Cada salida debe conservar la primera revisión, una única entrada
+y rótulo en el acta y un solo registro de historial.
 
 El domicilio no es un dato del formulario y no debe aparecer en ningún documento,
 incluidos el informe y la resolución. Los datos personales llevan nombre, DNI,

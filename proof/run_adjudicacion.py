@@ -64,7 +64,7 @@ def fixture(genero, plural, sin_croquis):
         acta_surname = f'{surname} {maternal}' if plural else surname
         acta.append(f'{article} {title} {acta_surname.upper()}, {given}, {dni}')
     adj_names = ' y '.join(names)
-    de_adj_names = f'del {adj_names[3:]}' if group == 'el' else f'de {adj_names}'
+    de_adj_names = f'del {adj_names[3:]}' if masculino else f'de {adj_names}'
     form = ', y '.join(details) + ','
     croquis = '' if sin_croquis else ', y con croquis de relevamiento de la vivienda'
     # The 48 pilot markers are explicit; clauses own the delimiters absent from the models.
@@ -356,7 +356,7 @@ def templates(catalog):
 
 def prepare_templates(args):
     values, bare_names, acta_entry = fixture(args.genero, args.plural, args.sin_croquis)
-    contract_de_el = args.genero == 'masculino' and not args.plural
+    contract_de_el = args.genero == 'masculino'
     optional = {'informe': 'CONFOR_FS', 'resolucion': 'CONFOR_PFO_RESOL'} if args.sin_conformidad else {}
     drafts, report = {}, []
     digest = sha256()

@@ -320,22 +320,29 @@ class AdjudicacionTest(unittest.TestCase):
                                 [p for p in originals[kind] if 'su conformidad' not in p])
                     self.assertTrue(self.paragraphs(folder, kind) == expected, f'{kind}: optional clause or neighbors changed')
 
-    def test_masculine_de_el_contracts(self):
-        folder = self.success(1, '--genero', 'masculino')
+    def test_de_el_contracts_across_gender_and_number(self):
         uncontracted = re.compile(r'\bde\s+el\b', re.I)
-        for kind in ROLES:
-            with ZipFile((self.output if kind == 'acta_consejo' else folder) / f'{kind}.odt') as doc:
-                for part in ('content.xml', 'styles.xml'):
-                    with self.subTest(kind=kind, part=part):
-                        paragraphs = (p for p in ET.fromstring(doc.read(part)).iter() if p.tag in (TEXT + 'p', TEXT + 'h'))
-                        self.assertFalse(any(uncontracted.search(''.join(p.itertext())) for p in paragraphs),
-                                         'uncontracted masculine article')
-        for kind in ('informe', 'resolucion', 'notificacion'):
-            with self.subTest(kind=kind):
+        for masculine, plural in product((False, True), repeat=2):
+            flags = (('--genero', 'masculino') if masculine else ()) + (('--plural',) if plural else ())
+            self.output = self.root / f'contraction-{int(masculine)}-{int(plural)}'
+            folder = self.success(1, *flags)
+            for kind in ROLES:
+                with ZipFile((self.output if kind == 'acta_consejo' else folder) / f'{kind}.odt') as doc:
+                    for part in ('content.xml', 'styles.xml'):
+                        with self.subTest(flags=flags, kind=kind, part=part):
+                            ps = (p for p in ET.fromstring(doc.read(part)).iter() if p.tag in (TEXT + 'p', TEXT + 'h'))
+                            self.assertFalse(any(uncontracted.search(''.join(p.itertext())) for p in ps),
+                                             'uncontracted masculine article')
+            join = 'del Sr.' if masculine else 'de la Sra.'
+            second = ' y el Sr. ' if masculine else ' y la Sra. '
+            for kind in ('informe', 'resolucion', 'notificacion'):
                 ps = self.paragraphs(folder, kind)
-                self.assertEqual(sum(p.startswith('Adjudicar a favor del Sr. ') for p in ps), 1)
+                with self.subTest(flags=flags, kind=kind, paragraph='award'):
+                    self.assertEqual(sum(p.startswith(f'Adjudicar a favor {join} ') for p in ps), 1)
                 if kind != 'notificacion':
-                    self.assertEqual(sum('su conformidad' in p and 'a favor del Sr. ' in p for p in ps), 1)
+                    with self.subTest(flags=flags, kind=kind, paragraph='conformity'):
+                        self.assertEqual(sum('su conformidad' in p and f'a favor {join} ' in p
+                                             and (second in p) == plural for p in ps), 1)
 
     def test_person_agreement_variants(self):
         for flags, title, names, sa, n, s, full, acta in (
@@ -346,11 +353,17 @@ class AdjudicacionTest(unittest.TestCase):
              f'{DETAILS}, y la Sra. Alba Muestra Ficticia, D.N.I. N° FIC-002, CUIL N° FIC-C002, apellido materno Ensayo, de estado civil soltera',
              'sus actuales ocupantes, la Sra. EJEMPLO FICTICIA MODELO, Luna, D.N.I. N° FIC-000 y '
              'la Sra. MUESTRA FICTICIA ENSAYO, Alba, D.N.I. N° FIC-002'),
+            (('--genero', 'masculino', '--plural'), 'Sres.', 'Sol Ejemplo Ficticio y Río Muestra Ficticio', 'o', 'n', 's',
+             'el Sr. Sol Ejemplo Ficticio, D.N.I. N° FIC-000, CUIL N° FIC-C000, apellido materno Modelo, de estado civil soltero, y '
+             'el Sr. Río Muestra Ficticio, D.N.I. N° FIC-002, CUIL N° FIC-C002, apellido materno Ensayo, de estado civil soltero',
+             'sus actuales ocupantes, el Sr. EJEMPLO FICTICIO MODELO, Sol, D.N.I. N° FIC-000 y '
+             'el Sr. MUESTRA FICTICIO ENSAYO, Río, D.N.I. N° FIC-002'),
         ):
             with self.subTest(flags=flags):
-                self.output = self.root / flags[0][2:]
+                self.output = self.root / '-'.join(flag.lstrip('-') for flag in flags)
                 folder = self.success(1, *flags)
-                article, indirect = ('las', 'a las') if s else ('el', 'al')
+                article = ('los' if sa == 'o' else 'las') if s else 'el'
+                indirect = 'al' if article == 'el' else f'a {article}'
                 self.assert_paragraph(folder, 'notificacion', f'{title}: {names}', 'honorific and names')
                 self.assert_paragraph(folder, 'notificacion', f'Se informa a Ud{s}. que {article} beneficiari{sa}{s} '
                                       f'ocupa{n} el lote y queda{n} notificad{sa}{s}.-', 'person and verb agreement')
@@ -360,9 +373,10 @@ class AdjudicacionTest(unittest.TestCase):
                     self.assert_paragraph(folder, kind, f'Hágase saber {indirect} adjudicatari{sa}{s}.', 'contracted article')
                 self.assert_paragraph(folder, 'appe', f'Comparece{n} {full}, de acuerdo al expediente.', 'person joins')
                 if s:
+                    joined = f'del {full[3:]}' if sa == 'o' else f'de {full}'
                     for kind, end in (('informe', 'según el informe.'), ('resolucion', 'el inmueble.'),
                                       ('notificacion', 'el inmueble.')):
-                        self.assert_paragraph(folder, kind, f'Adjudicar a favor de {full}, {end}', 'person joins')
+                        self.assert_paragraph(folder, kind, f'Adjudicar a favor {joined}, {end}', 'person joins')
                 self.check_unchanged_rerun(*flags)
                 self.check_history()
                 for kind in ROLES:
