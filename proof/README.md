@@ -30,12 +30,17 @@ En Writer, cotejá el encabezado, el pie, la leyenda del año y la numeración c
 el modelo convertido. El rótulo de borrador va en su propio párrafo al final del
 cuerpo, fuera del membrete. En la resolución, corregí en Writer cualquier lista
 estática no deseada después de «Por ello:» en la plantilla; la prueba conserva la
-estructura de esa sección. Verificá una única entrada de lista nueva en el
-acta: `Expte:`, una tabulación y el expediente seguido de `(NI):`. El párrafo
-sigue la estructura del modelo facilitado por el usuario: regularización,
-lote y manzana, vecinal, plano de mensura, consejo de adjudicar a la ocupante
-(apellido en mayúsculas, nombre y DNI), escritura tras cancelar el precio y
-continuidad del programa con su ordenanza, cerrando con `.-`. Los datos son
+estructura de esa sección. Verificá una única entrada nueva en la lista
+numerada del acta: `Expte:`, una tabulación y el expediente seguido de `(NI):`.
+El párrafo sigue la estructura del modelo facilitado por el usuario:
+regularización, lote y manzana, vecinal, plano de `{PLANO_OBJ}` Nº `{PLANO_NUM}`,
+consejo de adjudicar a la ocupante, escritura tras cancelar el precio y
+continuidad del programa con su ordenanza, cerrando con `.-`. En singular el
+nombre va como se carga en el formulario, con tratamiento en minúscula y sin coma
+(por ejemplo, `sra. Apellido Nombres, D.N.I. N° ...`); en plural cada persona
+lleva tratamiento en mayúscula, apellido paterno en mayúsculas, coma antes del
+nombre y coma después de cada DNI salvo el último, unidas por `, y `. El acta no
+lleva apellido materno. Los datos son
 ficticios. Con las mismas plantillas y opciones, las revisiones son idénticas
 entre sí y el acta y el historial conservan sus bytes. Usá una salida nueva para
 cada control. El cotejo con la referencia autorizada requiere el OK directo del usuario (T3).
@@ -63,8 +68,8 @@ Para T22 (`masculino` y `plural`) y T24 (`masculino-plural`), ejecutá dos veces
 cada comando con su misma salida. En Writer, controlá «del Sr.» en masculino
 singular y plural, sin «de el» en los borradores, incluida la conformidad.
 Verificá el apellido materno de cada persona en plural: como dato personal en
-el informe, la resolución y APPE, y junto al apellido antes del nombre y el DNI
-en el acta. Cada salida debe conservar la primera revisión, una única entrada
+el informe, la resolución y APPE. Cada salida debe conservar la primera revisión,
+una única entrada
 y rótulo en el acta y un solo registro de historial.
 
 Los borradores muestran el expediente con `(NI)`, una carátula común con datos

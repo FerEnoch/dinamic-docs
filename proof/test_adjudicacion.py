@@ -231,9 +231,17 @@ class AdjudicacionTest(unittest.TestCase):
             self.assertIn(', la posesión efectiva', text)
         with ZipFile(self.output / 'acta_consejo.odt') as doc:
             text = ''.join(body(doc).itertext())
-            self.assertIn('EJEMPLO FICTICIO MODELO, Sol', text)
-            self.assertIn('MUESTRA FICTICIA ENSAYO, Alba', text)
+            self.assertIn('sus actuales ocupantes, el Sr. EJEMPLO FICTICIO, Sol, D.N.I. N° FIC-000, y '
+                          'la Sra. MUESTRA FICTICIA, Alba, D.N.I. N° FIC-002,', text)
+            self.assertIn('plano de mensura ficticia Nº PL-FIC-000', text)
+            self.assertNotIn('apellido materno', text, 'acta headline must not carry the maternal surname')
             self.assertIn('Ordenanza Nº 11.631.-', text)
+            style = ET.fromstring(doc.read('content.xml')).find('office:automatic-styles', NS)
+            entry = body(doc)[-2]
+            list_style = entry.get(TEXT + 'style-name')
+            number = style.find(f'text:list-style[@style:name="{list_style}"]/text:list-level-style-number', NS)
+            self.assertIsNotNone(number, 'mixed acta entry is not a numbered list item')
+            self.assertEqual(number.get(f'{{{NS["style"]}}}num-format'), '1')
         self.check_unchanged_rerun('--genero', 'mixto', '--plural')
         self.check_history()
 
@@ -270,18 +278,19 @@ class AdjudicacionTest(unittest.TestCase):
                             'expected Expte immediately followed by a single tab')
             styles = ET.fromstring(acta.read('content.xml')).find('office:automatic-styles', NS)
             list_style = acta_list.get(TEXT + 'style-name')
-            style = styles.find(f'text:list-style[@style:name="{list_style}"]/text:list-level-style-bullet', NS)
-            self.assertIsNotNone(style, 'missing acta list style')
+            style = styles.find(f'text:list-style[@style:name="{list_style}"]/text:list-level-style-number', NS)
+            self.assertIsNotNone(style, 'missing numbered acta list style')
+            self.assertEqual(style.get(f'{{{NS["style"]}}}num-format'), '1', 'acta list is not numbered')
             tail, offset = entry[1].tail or '', 0
             for check, segment in (
                 ('case header', f'{CASE} (NI): '),
                 ('purpose', 'Por el que se pretende la Regularización Dominial del inmueble identificado como '),
-                ('lot and block', 'lote N° DEMO-999 de la manzana N° FICCIÓN, '),
+                ('lot and block', 'lote Nº DEMO-999 de la manzana Nº FICCIÓN, '),
                 ('neighborhood', 'de la vecinal denominada “Barrio Imaginario” de esta ciudad, '),
-                ('survey', 'con las medidas, superficie y linderos que surgen del plano de Mensura para '
-                           'modificación de estado parcelario Nº PL-FIC-000, '),
+                ('survey', 'con las medidas, superficie y linderos que surgen del plano de mensura ficticia '
+                           'Nº PL-FIC-000, '),
                 ('recommendation', 'en el que se aconseja adjudicar dicho inmueble a favor de su actual ocupante, '
-                                   'la Sra. EJEMPLO FICTICIA, Luna, D.N.I. N° FIC-000, '),
+                                   'sra. Ejemplo Ficticia Luna, D.N.I. N° FIC-000, '),
                 ('deed', 'para así, una vez cancelado el precio de venta, proceder al otorgamiento de la Escritura '
                          'Pública traslativa de dominio, '),
                 ('ordinance', 'con el fin de poder dar continuidad al Programa de Regularización Dominial enmarcado '
@@ -412,16 +421,16 @@ class AdjudicacionTest(unittest.TestCase):
         for flags, title, names, sa, n, s, full, acta in (
             (('--genero', 'masculino'), 'Señor', 'EJEMPLO FICTICIO, Sol', 'o', '', '',
              'el Sr. EJEMPLO FICTICIO, Sol, D.N.I. N° FIC-000, CUIL N° FIC-C000, apellido materno Modelo, de estado civil soltero',
-             'su actual ocupante, el Sr. EJEMPLO FICTICIO, Sol, D.N.I. N° FIC-000'),
+             'su actual ocupante, sr. Ejemplo Ficticio Sol, D.N.I. N° FIC-000'),
             (('--plural',), 'Señoras', 'EJEMPLO FICTICIA, Luna y MUESTRA FICTICIA, Alba', 'a', 'n', 's',
              f'{DETAILS}, y la Sra. MUESTRA FICTICIA, Alba, D.N.I. N° FIC-002, CUIL N° FIC-C002, apellido materno Ensayo, de estado civil soltera',
-             'sus actuales ocupantes, la Sra. EJEMPLO FICTICIA MODELO, Luna, D.N.I. N° FIC-000 y '
-             'la Sra. MUESTRA FICTICIA ENSAYO, Alba, D.N.I. N° FIC-002'),
+             'sus actuales ocupantes, la Sra. EJEMPLO FICTICIA, Luna, D.N.I. N° FIC-000, y '
+             'la Sra. MUESTRA FICTICIA, Alba, D.N.I. N° FIC-002'),
             (('--genero', 'masculino', '--plural'), 'Señores', 'EJEMPLO FICTICIO, Sol y MUESTRA FICTICIO, Río', 'o', 'n', 's',
              'el Sr. EJEMPLO FICTICIO, Sol, D.N.I. N° FIC-000, CUIL N° FIC-C000, apellido materno Modelo, de estado civil soltero, y '
              'el Sr. MUESTRA FICTICIO, Río, D.N.I. N° FIC-002, CUIL N° FIC-C002, apellido materno Ensayo, de estado civil soltero',
-             'sus actuales ocupantes, el Sr. EJEMPLO FICTICIO MODELO, Sol, D.N.I. N° FIC-000 y '
-             'el Sr. MUESTRA FICTICIO ENSAYO, Río, D.N.I. N° FIC-002'),
+             'sus actuales ocupantes, el Sr. EJEMPLO FICTICIO, Sol, D.N.I. N° FIC-000, y '
+             'el Sr. MUESTRA FICTICIO, Río, D.N.I. N° FIC-002'),
         ):
             with self.subTest(flags=flags):
                 self.output = self.root / '-'.join(flag.lstrip('-') for flag in flags)

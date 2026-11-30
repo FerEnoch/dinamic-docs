@@ -66,8 +66,10 @@ def fixture(genero, plural, sin_croquis):
         names.append(titled)
         identities.append(identity)
         details.append(f'{identity}, CUIL N° FIC-C{number}, apellido materno {maternal}, de estado civil solter{person_ending}')
-        acta_surname = f'{surname} {maternal}' if plural else surname
-        acta.append(f'{person_article} {title} {acta_surname.upper()}, {given}, {dni}')
+        if plural:
+            acta.append(f'{person_article} {title} {surname.upper()}, {given}, {dni}')
+        else:
+            acta.append(f'{title.lower()} {surname} {given}, {dni}')
     adj_names = ' y '.join(names)
     de_adj_names = f'del {adj_names[3:]}' if masculino else f'de {adj_names}'
     form = ', y '.join(details) + ','
@@ -110,10 +112,10 @@ def fixture(genero, plural, sin_croquis):
     occupants = 'sus actuales ocupantes' if plural else 'su actual ocupante'
     entry = (
         f'{CASE} (NI): Por el que se pretende la Regularización Dominial del inmueble identificado como '
-        f'lote N° {LOT_REF} de la manzana N° {BLOCK_REF}, de la vecinal denominada “{values["VECINAL"]}” de esta ciudad, '
-        'con las medidas, superficie y linderos que surgen del plano de Mensura para modificación de estado '
-        f'parcelario Nº {values["PLANO_NUM"]}, en el que se aconseja adjudicar dicho inmueble a favor de '
-        f'{occupants}, {" y ".join(acta)}, para así, una vez cancelado el precio '
+        f'lote Nº {LOT_REF} de la manzana Nº {BLOCK_REF}, de la vecinal denominada “{values["VECINAL"]}” de esta ciudad, '
+        f'con las medidas, superficie y linderos que surgen del plano de {values["PLANO_OBJ"]} '
+        f'Nº {values["PLANO_NUM"]}, en el que se aconseja adjudicar dicho inmueble a favor de '
+        f'{occupants}, {", y ".join(acta)}, para así, una vez cancelado el precio '
         'de venta, proceder al otorgamiento de la Escritura Pública traslativa de dominio, con el fin de poder dar '
         'continuidad al Programa de Regularización Dominial enmarcado en la Ordenanza Nº 11.631.-'
     )
@@ -213,12 +215,18 @@ def append_acta(doc, body, styles, paragraph):
     auto = next((el for el in elements(root) if (el.namespaceURI, el.localName) == (OFFICE, 'automatic-styles')), None)
     if auto is None:
         auto = root.insertBefore(fragment(doc, f'<office:automatic-styles xmlns:office="{OFFICE}"/>'), body.parentNode)
+    numbered = next((style.getAttributeNS(STYLE, 'name') for part in (doc, styles)
+                     for style in part.getElementsByTagNameNS(TEXT, 'list-style')
+                     if style.getElementsByTagNameNS(TEXT, 'list-level-style-number')), None)
+    list_style = '' if numbered else (
+        f'<text:list-style style:name="{prefix}List"><text:list-level-style-number text:level="1" '
+        'style:num-format="1" style:num-suffix="."><style:list-level-properties text:space-before="0.25in" '
+        'text:min-label-width="0.25in"/></text:list-level-style-number></text:list-style>')
+    if numbered is None:
+        numbered = prefix + 'List'
     declaration = fragment(doc,
         f'<office:automatic-styles xmlns:office="{OFFICE}" xmlns:text="{TEXT}" xmlns:style="{STYLE}" '
-        f'xmlns:fo="{ODF}xsl-fo-compatible:1.0">'
-        f'<text:list-style style:name="{prefix}List"><text:list-level-style-bullet text:level="1" '
-        'text:bullet-char="•"><style:list-level-properties text:space-before="0.25in" text:min-label-width="0.25in"/>'
-        '</text:list-level-style-bullet></text:list-style>'
+        f'xmlns:fo="{ODF}xsl-fo-compatible:1.0">{list_style}'
         f'<style:style style:name="{prefix}Entry" style:family="paragraph">'
         '<style:paragraph-properties fo:text-align="justify"/></style:style>'
         f'<style:style style:name="{prefix}Lead" style:family="text">'
@@ -228,10 +236,18 @@ def append_acta(doc, body, styles, paragraph):
         for attr in ('xmlns:text', 'xmlns:style', 'xmlns:fo'):
             definition.setAttribute(attr, declaration.getAttribute(attr))
         auto.appendChild(definition)
-    entry = fragment(doc, f'<text:list xmlns:text="{TEXT}" text:style-name="{prefix}List"><text:list-item>'
-                     f'<text:p text:style-name="{prefix}Entry"><text:span text:style-name="{prefix}Lead">'
-                     'Expte:</text:span><text:tab/></text:p></text:list-item></text:list>')
-    entry.getElementsByTagNameNS(TEXT, 'p')[0].appendChild(doc.createTextNode(paragraph))
+    item = fragment(doc, f'<text:list-item xmlns:text="{TEXT}"><text:p text:style-name="{prefix}Entry">'
+                         f'<text:span text:style-name="{prefix}Lead">Expte:</text:span><text:tab/></text:p>'
+                         '</text:list-item>')
+    item.getElementsByTagNameNS(TEXT, 'p')[0].appendChild(doc.createTextNode(paragraph))
+    # Continue the template's numbered list instead of starting a second enumeration.
+    previous = [el for el in elements(body) if (el.namespaceURI, el.localName) == (TEXT, 'list')
+                and el.getAttributeNS(TEXT, 'style-name') == numbered]
+    if previous:
+        previous[-1].appendChild(item)
+        return
+    entry = fragment(doc, f'<text:list xmlns:text="{TEXT}" text:style-name="{numbered}"/>')
+    entry.appendChild(item)
     body.appendChild(entry)
 
 
