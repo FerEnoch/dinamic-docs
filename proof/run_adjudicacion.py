@@ -17,11 +17,11 @@ from zlib import error as CompressionError
 CASE = 'DEMO-ADJ-0001'
 DRAFT = 'BORRADOR SINTÉTICO'
 LABEL = f'{DRAFT} — {CASE}'
-SIGNER = 'Eco Simulado, D.N.I. N° FIC-001'
+SIGNER = 'el Sr. SIMULADO, Eco, D.N.I. N° FIC-001'
 RESIDENCE = 'quien también reside'
 CONSENTS = 'manifiesta'
 LOT_REF, BLOCK_REF = 'DEMO-999', 'FICCIÓN'
-LOT = f'lote {LOT_REF}, manzana {BLOCK_REF}'
+LOT = f'lote Nº {LOT_REF} de la manzana Nº {BLOCK_REF}'
 KINDS = ('informe', 'resolucion', 'notificacion', 'appe')
 ACTA = 'acta_consejo.odt'
 HISTORY = 'historial.json'
@@ -43,34 +43,39 @@ MACRO_PATH = re.compile(r'(?:^|/)(?:basic|scripts|dialogs)(?:/|$)', re.I)
 MACRO_ERROR = 'macros o scripts no permitidos; guardá una copia .odt sin macros ni scripts'
 LINK_ERROR = 'relación externa no permitida; quitá el vínculo externo en Writer'
 def fixture(genero, plural, sin_croquis):
-    masculino = genero == 'masculino'
-    people = (('Sol', 'Ejemplo Ficticio', 'Modelo'), ('Río', 'Muestra Ficticio', 'Ensayo')) if masculino else (
-              ('Luna', 'Ejemplo Ficticia', 'Modelo'), ('Alba', 'Muestra Ficticia', 'Ensayo'))
-    article, title, ending = ('el', 'Sr.', 'o') if masculino else ('la', 'Sra.', 'a')
+    masculino = genero in ('masculino', 'mixto')
+    men = (('Sol', 'Ejemplo Ficticio', 'Modelo', True), ('Río', 'Muestra Ficticio', 'Ensayo', True))
+    women = (('Luna', 'Ejemplo Ficticia', 'Modelo', False), ('Alba', 'Muestra Ficticia', 'Ensayo', False))
+    people = (men[0], women[1]) if genero == 'mixto' else men if masculino else women
+    beneficiaries = people if plural else people[:1]
+    given_name, surname, *_ = beneficiaries[0]
+    cover_names = '-'.join(person[1].upper() for person in beneficiaries) if plural else f'{surname.upper()} {given_name}'
+    article, ending = ('el', 'o') if masculino else ('la', 'a')
     group = ('los' if masculino else 'las') if plural else article
     suffix = 's' if plural else ''
     indirect = 'al' if group == 'el' else f'a {group}'
     adjud = f'adjudicatari{ending}{suffix}'
     bare, names, identities, details, acta = [], [], [], [], []
-    for (given, surname, maternal), number in zip(people[:2 if plural else 1], ('000', '002')):
-        name = f'{given} {surname}'
-        titled = f'{article} {title} {name}'
+    for (given, surname, maternal, person_masculine), number in zip(beneficiaries, ('000', '002')):
+        person_article, title, person_ending = ('el', 'Sr.', 'o') if person_masculine else ('la', 'Sra.', 'a')
+        name = f'{surname.upper()}, {given}'
+        titled = f'{person_article} {title} {name}'
         dni = f'D.N.I. N° FIC-{number}'
         identity = f'{titled}, {dni}'
         bare.append(name)
         names.append(titled)
         identities.append(identity)
-        details.append(f'{identity}, CUIL N° FIC-C{number}, apellido materno {maternal}, de estado civil solter{ending}')
+        details.append(f'{identity}, CUIL N° FIC-C{number}, apellido materno {maternal}, de estado civil solter{person_ending}')
         acta_surname = f'{surname} {maternal}' if plural else surname
-        acta.append(f'{article} {title} {acta_surname.upper()}, {given}, {dni}')
+        acta.append(f'{person_article} {title} {acta_surname.upper()}, {given}, {dni}')
     adj_names = ' y '.join(names)
     de_adj_names = f'del {adj_names[3:]}' if masculino else f'de {adj_names}'
     form = ', y '.join(details) + ','
     croquis = '' if sin_croquis else ', y con croquis de relevamiento de la vivienda'
     # The 48 pilot markers are explicit; clauses own the delimiters absent from the models.
     values = {
-        'ACRED_POSESION_DOCUMENTACION': ' y demás documentación adjunta a fs. DEMO-13',
-        'ACRED_POSESION_DOCUMENTACION_RESOL': ' y demás documentación adjunta',
+        'ACRED_POSESION_DOCUMENTACION': ', y demás documentación adjunta a fs. DEMO-13,',
+        'ACRED_POSESION_DOCUMENTACION_RESOL': ', y demás documentación adjunta,',
         'ADJ_NyA': adj_names, 'ADJ_PERS': ' y '.join(identities),
         'ADJ_PERS_FINAL': form, 'ADJ_PERS_FINAL_APPE': form,
         'AL_A-LA_ADJUD_GENERO': f'{indirect} {adjud}', 'AL_A_LA_ADJUD_GENERO': f'{indirect} {adjud}',
@@ -78,7 +83,8 @@ def fixture(genero, plural, sin_croquis):
         'ANTEC_INFO': 'no se registran antecedentes de adjudicación',
         'ANT_CONSTATACION': ' mediante anterior constatación de fs. DEMO-12',
         'ANT_CONSTATACION_RESOL': ' mediante anterior constatación',
-        'AVALUO_FISCAL': '$ 999 (simulado)', 'CARATULA_EXPTE': 'Expediente ficticio de Adjudicación',
+        'AVALUO_FISCAL': '$ 999 (simulado)',
+        'CARATULA_EXPTE': f'Regularización dominial Lote {LOT_REF}, Manzana {BLOCK_REF}-{cover_names}.-',
         'CONFOR_FS': 'DEMO-04',
         'CONFOR_PFO_RESOL': (f'Que {SIGNER}, {RESIDENCE} en la vivienda en cuestión, {CONSENTS} su conformidad '
                             'respecto a la continuidad de los trámites tendientes a la Regularización Dominial del '
@@ -92,11 +98,12 @@ def fixture(genero, plural, sin_croquis):
         'FIRMANTES': SIGNER, 'FS_CONSTATACION': 'DEMO-05', 'FS_DDJJ': 'DEMO-06',
         'FS_GEO_y_FS_SCIT': 'DEMO-07 y DEMO-08', 'FS_NEGCIT': 'DEMO-09', 'FS_PLANILLA_SOCIAL': 'DEMO-10',
         'GRUPO_FLIAR': (', quienes residen' if plural else ', quien reside') + ' junto a su grupo familiar ficticio',
-        'INFO_SOC': 'a fs. DEMO-11, ', 'LOTE_MANZ': LOT, 'LOTE_MANZ_NOTIFICACION': 'lote DEMO-999 de la manzana FICCIÓN',
-        'MANIFESTACION': CONSENTS, 'N': 'n' if plural else '', 'NUMERO_EXPTE': CASE,
+        'INFO_SOC': 'a fs. DEMO-11, ', 'LOTE_MANZ': LOT, 'LOTE_MANZ_NOTIFICACION': LOT,
+        'MANIFESTACION': CONSENTS, 'N': 'n' if plural else '', 'NUMERO_EXPTE': f'{CASE} (NI)',
         'O_A_ADJ_GENERO': f'notificad{ending}{suffix}', 'PADRON_MUNIC': 'PAD-FIC-000', 'PARTIDA_INM': 'PART-FIC-000',
         'PLANO_NUM': 'PL-FIC-000', 'PLANO_OBJ': 'mensura ficticia', 'RESIDENCIA': RESIDENCE,
-        'RESPONSABLE': 'Agente Ficción', 'S': suffix, 'SR_SRA_ADJ_GENERO': ('Sres.' if masculino else 'Sras.') if plural else title,
+        'RESPONSABLE': 'AF', 'S': suffix,
+        'SR_SRA_ADJ_GENERO': ('Señores' if masculino else 'Señoras') if plural else ('Señor' if masculino else 'Señora'),
         'VECINAL': 'Barrio Imaginario',
     }
     # Mirror the supplied acta paragraph structure using only fictional case facts.
@@ -108,7 +115,7 @@ def fixture(genero, plural, sin_croquis):
         f'parcelario Nº {values["PLANO_NUM"]}, en el que se aconseja adjudicar dicho inmueble a favor de '
         f'{occupants}, {" y ".join(acta)}, para así, una vez cancelado el precio '
         'de venta, proceder al otorgamiento de la Escritura Pública traslativa de dominio, con el fin de poder dar '
-        'continuidad al Programa de Regularización Dominial enmarcado en la Ordenanza Nº FIC-99999.-'
+        'continuidad al Programa de Regularización Dominial enmarcado en la Ordenanza Nº 11.631.-'
     )
     return values, ' y '.join(bare), entry
 
@@ -356,7 +363,7 @@ def templates(catalog):
 
 def prepare_templates(args):
     values, bare_names, acta_entry = fixture(args.genero, args.plural, args.sin_croquis)
-    contract_de_el = args.genero == 'masculino'
+    contract_de_el = args.genero in ('masculino', 'mixto')
     optional = {'informe': 'CONFOR_FS', 'resolucion': 'CONFOR_PFO_RESOL'} if args.sin_conformidad else {}
     drafts, report = {}, []
     digest = sha256()
@@ -428,10 +435,12 @@ def main():
                         help='Catálogo de cinco .odt locales editables; por defecto plantillas-piloto.json en la raíz.')
     parser.add_argument('--sin-croquis', action='store_true', help='Omití la cláusula del croquis del informe y la resolución.')
     parser.add_argument('--sin-conformidad', action='store_true', help='Omití el párrafo de conformidad del informe y la resolución.')
-    parser.add_argument('--genero', choices=('femenino', 'masculino'), default='femenino',
+    parser.add_argument('--genero', choices=('femenino', 'masculino', 'mixto'), default='femenino',
                         help='Género de los adjudicatarios ficticios (por defecto, femenino).')
     parser.add_argument('--plural', action='store_true', help='Usá dos adjudicatarios ficticios en vez de uno.')
     args = parser.parse_args()
+    if args.genero == 'mixto' and not args.plural:
+        parser.error('--genero mixto requiere --plural')
     output = args.output.absolute()
     try:
         drafts, plantillas, report = prepare_templates(args)

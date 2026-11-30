@@ -22,10 +22,10 @@ NS.update(xlink='http://www.w3.org/1999/xlink', fo='urn:oasis:names:tc:opendocum
 XMLNS = ' '.join(f'xmlns:{p}="{uri}"' for p, uri in NS.items())
 TEXT = f'{{{NS["text"]}}}'
 TITLE = 'Sra.'
-PERSON = 'Luna Ejemplo Ficticia'
+PERSON = 'EJEMPLO FICTICIA, Luna'
 IDENTITY = f'la {TITLE} {PERSON}, D.N.I. N° FIC-000'
 DETAILS = f'{IDENTITY}, CUIL N° FIC-C000, apellido materno Modelo, de estado civil soltera'
-SIGNER = 'Eco Simulado, D.N.I. N° FIC-001'
+SIGNER = 'el Sr. SIMULADO, Eco, D.N.I. N° FIC-001'
 POSSESSION = ('Que el inmueble es ocupado por {ADJ_PERS}{GRUPO_FLIAR}, quedando acreditada'
               '{ANT_CONSTATACION%s}{ACRED_POSESION_DOCUMENTACION%s} la posesión efectiva')
 SOCIAL = 'se agrega informe social {DEL_DE_LOS_OCUPANTE_S}, con planilla de datos'
@@ -74,6 +74,8 @@ class AdjudicacionTest(unittest.TestCase):
             content = '<text:sequence-decls/>' + paragraph('Acta base') + paragraph('Temario ficticio')
         elif kind == 'resolucion':
             content = paragraph('RESOLUCIÓN Nº<text:tab/>____') + RESOLUTION_CASE
+        if not acta:
+            content += paragraph('Carátula: {CARATULA_EXPTE}; inmueble: {LOTE_MANZ}; notificación: {LOTE_MANZ_NOTIFICACION}; docApp-{RESPONSABLE}')
         if kind == 'informe':
             content += paragraph('Que el informe indica que {ANTEC_INFO} respecto al lote en cuestión{ANTEC_DOCS_FS}.-')
             content += paragraph(POSSESSION % ('', '') + '.-')
@@ -189,6 +191,68 @@ class AdjudicacionTest(unittest.TestCase):
                                 'repeated draft differs')
         return second
 
+    def test_reference_singular_shape(self):
+        folder = self.success(1)
+        for kind in KINDS:
+            text = ' '.join(self.paragraphs(folder, kind))
+            checks = {'expediente': f'{CASE} (NI)', 'inmueble': 'lote Nº DEMO-999 de la manzana Nº FICCIÓN'}
+            if kind != 'resolucion':
+                checks['carátula'] = 'Regularización dominial Lote DEMO-999, Manzana FICCIÓN-EJEMPLO FICTICIA Luna.-'
+            if kind == 'informe':
+                checks['initials'] = 'docApp-AF'
+            if kind == 'notificacion':
+                checks['salutation'] = 'Señora: EJEMPLO FICTICIA, Luna'
+            for field, expected in checks.items():
+                with self.subTest(kind=kind, field=field):
+                    self.assertIn(expected, text)
+
+    def test_reference_shapes_and_mixed_pair(self):
+        folder = self.success(1, '--genero', 'mixto', '--plural')
+        for kind in KINDS:
+            ps = self.paragraphs(folder, kind)
+            self.assertIn(f'{CASE} (NI)', ''.join(ps))
+            if kind != 'resolucion':
+                self.assertIn('Regularización dominial Lote DEMO-999, Manzana FICCIÓN-EJEMPLO FICTICIO-MUESTRA FICTICIA.-', ''.join(ps))
+            self.assertIn('lote Nº DEMO-999 de la manzana Nº FICCIÓN', ''.join(ps))
+            self.assertNotIn('domicilio', ''.join(ps).lower())
+        self.assert_paragraph(folder, 'notificacion', 'Señores: EJEMPLO FICTICIO, Sol y MUESTRA FICTICIA, Alba', 'salutation')
+        self.assert_paragraph(folder, 'notificacion', 'Se informa a Uds. que los beneficiarios ocupan el lote y quedan notificados.-', 'mixed agreement')
+        for kind in ('informe', 'resolucion', 'appe'):
+            text = ' '.join(self.paragraphs(folder, kind))
+            self.assertIn('EJEMPLO FICTICIO, Sol', text)
+            self.assertIn('MUESTRA FICTICIA, Alba', text)
+            self.assertIn('apellido materno Modelo, de estado civil soltero', text)
+            self.assertIn('apellido materno Ensayo, de estado civil soltera', text)
+        self.assertIn('del Sr. EJEMPLO FICTICIO, Sol y la Sra. MUESTRA FICTICIA, Alba', ' '.join(self.paragraphs(folder, 'informe')))
+        for kind in ('informe', 'resolucion'):
+            text = ' '.join(self.paragraphs(folder, kind))
+            self.assertIn('el Sr. SIMULADO, Eco, D.N.I. N° FIC-001', text)
+            self.assertIn(', y demás documentación adjunta', text)
+            self.assertIn(', la posesión efectiva', text)
+        with ZipFile(self.output / 'acta_consejo.odt') as doc:
+            text = ''.join(body(doc).itertext())
+            self.assertIn('EJEMPLO FICTICIO MODELO, Sol', text)
+            self.assertIn('MUESTRA FICTICIA ENSAYO, Alba', text)
+            self.assertIn('Ordenanza Nº 11.631.-', text)
+        self.check_unchanged_rerun('--genero', 'mixto', '--plural')
+        self.check_history()
+
+    def test_mixed_requires_plural_without_mutation(self):
+        for existing in (False, True):
+            if existing:
+                self.success(1)
+            before = self.snapshot()
+            result = self.run_proof(flags=('--genero', 'mixto'))
+            self.assertEqual((result.returncode, result.stdout, result.stderr),
+                             (2, '', 'usage: run_adjudicacion.py [-h] --output OUTPUT [--catalog CATALOG]\n'
+                              '                           [--sin-croquis] [--sin-conformidad]\n'
+                              '                           [--genero {femenino,masculino,mixto}] [--plural]\n'
+                              'run_adjudicacion.py: error: --genero mixto requiere --plural\n'))
+            self.assertEqual(self.snapshot(), before)
+            if not existing:
+                self.assertFalse(self.output.exists())
+        self.success(2)
+
     def test_acta_list_and_template_revisions(self):
         self.success(1)
         second = self.check_unchanged_rerun()
@@ -221,7 +285,7 @@ class AdjudicacionTest(unittest.TestCase):
                 ('deed', 'para así, una vez cancelado el precio de venta, proceder al otorgamiento de la Escritura '
                          'Pública traslativa de dominio, '),
                 ('ordinance', 'con el fin de poder dar continuidad al Programa de Regularización Dominial enmarcado '
-                              'en la Ordenanza Nº FIC-99999'),
+                              'en la Ordenanza Nº 11.631'),
                 ('ending', '.-'),
             ):
                 end = offset + len(segment)
@@ -246,7 +310,7 @@ class AdjudicacionTest(unittest.TestCase):
 
     def test_corrected_singular_honorifics(self):
         folder = self.success(1)
-        self.assert_paragraph(folder, 'notificacion', f'{TITLE}: {PERSON}', 'single honorific')
+        self.assert_paragraph(folder, 'notificacion', f'Señora: {PERSON}', 'single honorific')
         self.assert_paragraph(folder, 'notificacion', 'Se informa a Ud. que la beneficiaria ocupa el lote y queda notificada.-', 'singular notification')
 
     def test_form_person_markers_exclude_domicile(self):
@@ -299,8 +363,8 @@ class AdjudicacionTest(unittest.TestCase):
             source, draft = body(model), body(doc)
             self.assertEqual([p.tag for p in draft], [source[0].tag, *[p.tag for p in source[2:]], TEXT + 'p'])
             self.assertTrue(ET.tostring(draft[0]) == ET.tostring(source[0]), 'declarations changed')
-            self.assertEqual((draft[1].text, draft[-1].text, len(draft[-1])), (CASE, LABEL, 0))
-            self.assertTrue(''.join(draft[2].itertext()).startswith('Comparece '), 'template paragraphs reordered')
+            self.assertEqual((draft[1].text, draft[-1].text, len(draft[-1])), (f'{CASE} (NI)', LABEL, 0))
+            self.assertTrue(''.join(draft[3].itertext()).startswith('Comparece '), 'template paragraphs reordered')
 
     def test_optional_blocks_omit_their_own_clause(self):
         croquis = ', y con croquis de relevamiento de la vivienda'
@@ -346,16 +410,16 @@ class AdjudicacionTest(unittest.TestCase):
 
     def test_person_agreement_variants(self):
         for flags, title, names, sa, n, s, full, acta in (
-            (('--genero', 'masculino'), 'Sr.', 'Sol Ejemplo Ficticio', 'o', '', '',
-             'el Sr. Sol Ejemplo Ficticio, D.N.I. N° FIC-000, CUIL N° FIC-C000, apellido materno Modelo, de estado civil soltero',
+            (('--genero', 'masculino'), 'Señor', 'EJEMPLO FICTICIO, Sol', 'o', '', '',
+             'el Sr. EJEMPLO FICTICIO, Sol, D.N.I. N° FIC-000, CUIL N° FIC-C000, apellido materno Modelo, de estado civil soltero',
              'su actual ocupante, el Sr. EJEMPLO FICTICIO, Sol, D.N.I. N° FIC-000'),
-            (('--plural',), 'Sras.', 'Luna Ejemplo Ficticia y Alba Muestra Ficticia', 'a', 'n', 's',
-             f'{DETAILS}, y la Sra. Alba Muestra Ficticia, D.N.I. N° FIC-002, CUIL N° FIC-C002, apellido materno Ensayo, de estado civil soltera',
+            (('--plural',), 'Señoras', 'EJEMPLO FICTICIA, Luna y MUESTRA FICTICIA, Alba', 'a', 'n', 's',
+             f'{DETAILS}, y la Sra. MUESTRA FICTICIA, Alba, D.N.I. N° FIC-002, CUIL N° FIC-C002, apellido materno Ensayo, de estado civil soltera',
              'sus actuales ocupantes, la Sra. EJEMPLO FICTICIA MODELO, Luna, D.N.I. N° FIC-000 y '
              'la Sra. MUESTRA FICTICIA ENSAYO, Alba, D.N.I. N° FIC-002'),
-            (('--genero', 'masculino', '--plural'), 'Sres.', 'Sol Ejemplo Ficticio y Río Muestra Ficticio', 'o', 'n', 's',
-             'el Sr. Sol Ejemplo Ficticio, D.N.I. N° FIC-000, CUIL N° FIC-C000, apellido materno Modelo, de estado civil soltero, y '
-             'el Sr. Río Muestra Ficticio, D.N.I. N° FIC-002, CUIL N° FIC-C002, apellido materno Ensayo, de estado civil soltero',
+            (('--genero', 'masculino', '--plural'), 'Señores', 'EJEMPLO FICTICIO, Sol y MUESTRA FICTICIO, Río', 'o', 'n', 's',
+             'el Sr. EJEMPLO FICTICIO, Sol, D.N.I. N° FIC-000, CUIL N° FIC-C000, apellido materno Modelo, de estado civil soltero, y '
+             'el Sr. MUESTRA FICTICIO, Río, D.N.I. N° FIC-002, CUIL N° FIC-C002, apellido materno Ensayo, de estado civil soltero',
              'sus actuales ocupantes, el Sr. EJEMPLO FICTICIO MODELO, Sol, D.N.I. N° FIC-000 y '
              'el Sr. MUESTRA FICTICIO ENSAYO, Río, D.N.I. N° FIC-002'),
         ):
@@ -396,11 +460,11 @@ class AdjudicacionTest(unittest.TestCase):
     def test_corrected_model_joins(self):
         folder = self.success(1)
         for kind, evidence, antecedent, social in (
-            ('informe', ' de fs. DEMO-12 y demás documentación adjunta a fs. DEMO-13',
+            ('informe', ' de fs. DEMO-12, y demás documentación adjunta a fs. DEMO-13,',
              'al lote en cuestión (vid. fs. DEMO-03)',
              'a fs. DEMO-11, se agrega informe social de los ocupantes, con planilla de datos a fs. DEMO-10, '
              'y con croquis de relevamiento de la vivienda a fs. DEMO-14.-'),
-            ('resolucion', ' y demás documentación adjunta', 'del lote en cuestión',
+            ('resolucion', ', y demás documentación adjunta,', 'del lote en cuestión',
              'se agrega informe social de los ocupantes, con planilla de datos, y con croquis de relevamiento de la vivienda.'),
         ):
             with self.subTest(kind=kind):
@@ -436,7 +500,7 @@ class AdjudicacionTest(unittest.TestCase):
                     unchanged.remove('styles.xml')
                     styles = ET.fromstring(model.read('styles.xml'))
                     header, footer = styles.find('.//style:master-page', NS)
-                    header[0].text, header[0][0].text, footer[0].text = CASE, None, CASE
+                    header[0].text, header[0][0].text, footer[0].text = f'{CASE} (NI)', None, f'{CASE} (NI)'
                     self.assertTrue(ET.tostring(ET.fromstring(draft.read('styles.xml'))) == ET.tostring(styles),
                                     'header/footer marker changed style or structure')
                 for part in unchanged:
@@ -444,13 +508,13 @@ class AdjudicacionTest(unittest.TestCase):
                 if kind == 'resolucion':
                     self.assertTrue(ET.tostring(target[0]) == ET.tostring(original[0]), 'resolution number changed')
                     expected = original[1]
-                    expected[0][0].tail, expected[1].text = CASE, ' '
+                    expected[0][0].tail, expected[1].text = f'{CASE} (NI)', ' '
                     self.assertTrue(ET.tostring(target[1]) == ET.tostring(expected), 'case marker changed run structure')
                     self.assertEqual(len(target), len(original) + 1)
                 if kind == 'informe':
                     table = 'table:table/table:table-row/table:table-cell/text:p'
                     expected = original.find(table, NS)
-                    expected[0].text, expected[1].text = 'antes lote DEMO-999, manzana FICCIÓN', ' después '
+                    expected[0].text, expected[1].text = 'antes lote Nº DEMO-999 de la manzana Nº FICCIÓN', ' después '
                     self.assertTrue(ET.tostring(target.find(table, NS)) == ET.tostring(expected), 'split marker changed table or spacing')
 
     def assert_catalog_rejections(self, output):
@@ -464,7 +528,7 @@ class AdjudicacionTest(unittest.TestCase):
             ('acta_consejo', 'unknown', 'marcador desconocido {NO_EXISTE}; restaurá el token exacto del modelo'),
             ('appe', 'unreadable', invalid_odt),
             ('appe', 'mime', invalid_odt),
-            ('notificacion', 'domicile_body', 'domicilio no permitido en content.xml, párrafo 6; quitá la mención en Writer'),
+            ('notificacion', 'domicile_body', 'domicilio no permitido en content.xml, párrafo 7; quitá la mención en Writer'),
             ('resolucion', 'domicile_header', 'domicilio no permitido en styles.xml, párrafo 4; quitá la mención en Writer'),
         ):
             with self.subTest(check=check):

@@ -42,9 +42,12 @@ cada control. El cotejo con la referencia autorizada requiere el OK directo del 
 
 La corrida base usa una adjudicataria e incluye el croquis y la conformidad.
 `--sin-croquis` omite solo la cláusula del croquis; `--sin-conformidad` quita el
-párrafo entero de conformidad. `--genero {femenino,masculino}` elige el juego
+párrafo entero de conformidad. `--genero {femenino,masculino,mixto}` elige el juego
 ficticio y `--plural` usa dos adjudicatarios, con concordancia en los borradores
-y en el acta. Usá una salida descartable diferente para cada combinación:
+y en el acta. `mixto` requiere `--plural` y genera un hombre y una mujer ficticios;
+sin `--plural` se rechaza con código 2 antes de modificar la salida. Usá una
+salida descartable diferente para cada combinación y no reutilices salidas
+anteriores al cotejo con las referencias aprobadas.
 
 ```sh
 variantes=$(mktemp -d)
@@ -53,6 +56,7 @@ python3 -B proof/run_adjudicacion.py --output "$variantes/sin-conformidad" --sin
 python3 -B proof/run_adjudicacion.py --output "$variantes/masculino" --genero masculino
 python3 -B proof/run_adjudicacion.py --output "$variantes/plural" --plural
 python3 -B proof/run_adjudicacion.py --output "$variantes/masculino-plural" --genero masculino --plural
+python3 -B proof/run_adjudicacion.py --output "$variantes/mixto" --genero mixto --plural
 ```
 
 Para T22 (`masculino` y `plural`) y T24 (`masculino-plural`), ejecutá dos veces
@@ -62,6 +66,11 @@ Verificá el apellido materno de cada persona en plural: como dato personal en
 el informe, la resolución y APPE, y junto al apellido antes del nombre y el DNI
 en el acta. Cada salida debe conservar la primera revisión, una única entrada
 y rótulo en el acta y un solo registro de historial.
+
+Los borradores muestran el expediente con `(NI)`, una carátula común con datos
+ficticios, personas como `APELLIDO, Nombre` y el saludo completo en notificación.
+En el par mixto se usa el plural masculino para el grupo y el tratamiento y estado
+civil correspondientes a cada persona.
 
 El domicilio no es un dato del formulario y no debe aparecer en ningún documento,
 incluidos el informe y la resolución. Los datos personales llevan nombre, DNI,
