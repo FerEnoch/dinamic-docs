@@ -77,6 +77,20 @@ ficticios, personas como `APELLIDO, Nombre` y el saludo completo en notificació
 En el par mixto se usa el plural masculino para el grupo y el tratamiento y estado
 civil correspondientes a cada persona.
 
+Para Escrituración usá `--tramite escrituracion`: genera informe, resolución y
+APPE con el caso `DEMO-ESC-0001`, sin notificación ni acta, y el historial guarda
+solo las plantillas. `--personas {1,2,3}` fija la cantidad de adjudicatarios
+(`--plural` equivale a 2 y no se combina con otro valor; `mixto` exige
+exactamente dos y se rechaza con código 2). La carátula usa `Mz.` sin nómina, el
+antecedente dice que el lote se encuentra adjudicado mediante resolución
+ficticia y el titular lleva el prefijo de la v1 (`del adjudicatario, `, `de la
+adjudicataria, `, `de los adjudicatarios, `, `de las adjudicatarias, `). Con tres
+personas la unión es `A, B y C` en nombres y `A, B, y C` en el acta. El caso de
+sucesión con párrafos ad hoc de las referencias queda fuera del sintético: se
+coteja la forma estándar (singular y plural de 2) y el acuerdo triple del APPE.
+El antecedente cita a la titular anterior sintética y el pago figura cancelado;
+`--sin-pago` omite solo la mención de cancelación.
+
 El domicilio no es un dato del formulario y no debe aparecer en ningún documento,
 incluidos el informe y la resolución. Los datos personales llevan nombre, DNI,
 CUIL, apellido materno si existe y estado civil donde los pide el marcador.

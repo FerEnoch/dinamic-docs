@@ -14,6 +14,7 @@ CLI = Path(__file__).with_name('run_adjudicacion.py').resolve()
 KINDS = ('informe', 'resolucion', 'notificacion', 'appe')
 ROLES = sorted((*KINDS, 'acta_consejo'))
 CASE = 'DEMO-ADJ-0001'
+ESC_CASE = 'DEMO-ESC-0001'
 DRAFT = 'BORRADOR SINTÉTICO'
 LABEL = f'{DRAFT} — {CASE}'
 MIME = 'application/vnd.oasis.opendocument.text'
@@ -78,6 +79,8 @@ class AdjudicacionTest(unittest.TestCase):
             content += paragraph('Carátula: {CARATULA_EXPTE}; inmueble: {LOTE_MANZ}; notificación: {LOTE_MANZ_NOTIFICACION}; docApp-{RESPONSABLE}')
         if kind == 'informe':
             content += paragraph('Que el informe indica que {ANTEC_INFO} respecto al lote en cuestión{ANTEC_DOCS_FS}.-')
+            content += paragraph('Que, respecto al lote en cuestión, {ANTEC_INFO}, a favor de {ANTEC_ANT_ADJ}'
+                                 '{ANTEC_DOCS_FS}{SIT_PAGO}.-')
             content += paragraph(POSSESSION % ('', '') + '.-')
             content += paragraph(f'Que, {{INFO_SOC}}{SOCIAL} a fs. {{FS_PLANILLA_SOCIAL}}{{CROQUIS}}.-')
             content += paragraph('Que, a fs. {CONFOR_FS}, {FIRMANTES}, {RESIDENCIA} en la vivienda en cuestión, '
@@ -85,6 +88,7 @@ class AdjudicacionTest(unittest.TestCase):
             content += paragraph('Adjudicar a favor de {ADJ_PERS_FINAL} según el informe.')
         elif kind == 'resolucion':
             content += paragraph('Que el informe indica que {ANTEC_INFO} respecto del lote en cuestión.')
+            content += paragraph('Que, respecto al lote en cuestión, {ANTEC_INFO}, a favor de {ANTEC_ANT_ADJ}{SIT_PAGO}.')
             content += paragraph(POSSESSION % ('_RESOL', '_RESOL') + '.')
             content += paragraph('Que, ' + SOCIAL.replace('DEL_DE_LOS_OCUPANTE_S', 'DEL_DE-LOS_OCUPANTE-S') + '{CROQUIS_RESOL}.')
             content += paragraph('{CONFOR_PFO_RESOL}') + paragraph('Por ello:')
@@ -253,13 +257,100 @@ class AdjudicacionTest(unittest.TestCase):
             result = self.run_proof(flags=('--genero', 'mixto'))
             self.assertEqual((result.returncode, result.stdout, result.stderr),
                              (2, '', 'usage: run_adjudicacion.py [-h] --output OUTPUT [--catalog CATALOG]\n'
-                              '                           [--sin-croquis] [--sin-conformidad]\n'
+                              '                           [--tramite {adjudicacion,escrituracion}]\n'
+                              '                           [--sin-croquis] [--sin-conformidad] [--sin-pago]\n'
                               '                           [--genero {femenino,masculino,mixto}] [--plural]\n'
+                              '                           [--personas {1,2,3}]\n'
                               'run_adjudicacion.py: error: --genero mixto requiere --plural\n'))
             self.assertEqual(self.snapshot(), before)
             if not existing:
                 self.assertFalse(self.output.exists())
         self.success(2)
+
+    def escrituracion_catalog(self):
+        local = lambda kind: {'local': f'plantillas/{kind}.odt', 'ignored': 'not a source'}
+        self.catalog.write_text(json.dumps({'adjudicacion': {k: local(k) for k in KINDS},
+                                            'escrituracion': {k: local(k) for k in ('informe', 'resolucion', 'appe')},
+                                            'acta_consejo': local('acta_consejo')}))
+
+    def test_escrituracion_generates_three_documents_without_acta(self):
+        self.escrituracion_catalog()
+        folder = self.output / 'revision-001'
+        result = self.run_proof(flags=('--tramite', 'escrituracion'))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(sorted(p.name for p in folder.iterdir()), ['appe.odt', 'informe.odt', 'resolucion.odt'])
+        self.assertFalse((self.output / 'acta_consejo.odt').exists(), 'escrituración must not write an acta file')
+        records = json.loads((self.output / 'historial.json').read_text())
+        self.assertEqual(list(records), [ESC_CASE])
+        self.assertEqual(set(records[ESC_CASE]), {'estado', 'plantillas'})
+
+    def test_escrituracion_masculine_singular_content(self):
+        self.escrituracion_catalog()
+        folder = self.output / 'revision-001'
+        result = self.run_proof(flags=('--tramite', 'escrituracion', '--genero', 'masculino'))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        text = ' '.join(self.paragraphs(folder, 'informe'))
+        self.assertIn('DEMO-ESC-0001 (NI)', text)
+        self.assertIn('Regularización dominial Lote DEMO-999, Mz. FICCIÓN.-', text)
+        self.assertIn('del adjudicatario, el Sr. EJEMPLO FICTICIO, Sol, D.N.I. N° FIC-000', text)
+        self.assertIn('se encuentra adjudicado por la Municipalidad de Santa Fe mediante resolución ficticia', text)
+        self.assertIn('del Sr. EJEMPLO FICTICIO, Sol', text)
+        self.assertIn('a favor de la Sra. ANTERIOR, Ficticia', text)
+        self.assertIn('Asimismo, comunica que se encuentra cancelado el precio de adjudicación', text)
+        self.assertNotIn('domicilio', text.lower())
+        appe = ' '.join(self.paragraphs(folder, 'appe'))
+        self.assertIn('Comparece el Sr. EJEMPLO FICTICIO, Sol', appe)
+        self.assertNotIn('Comparecen', appe)
+        self.check_escrituracion_rerun()
+
+    def test_escrituracion_feminine_triple_agreement(self):
+        self.escrituracion_catalog()
+        folder = self.output / 'revision-001'
+        result = self.run_proof(flags=('--tramite', 'escrituracion', '--personas', '3'))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        text = ' '.join(self.paragraphs(folder, 'informe'))
+        self.assertIn('de las adjudicatarias, la Sra. EJEMPLO FICTICIA, Luna', text)
+        self.assertIn('SOMBRA FICTICIA, Luz', text)
+        self.assertIn('apellido materno Prueba, de estado civil soltera', text)
+        self.assertIn('MUESTRA FICTICIA, Alba, D.N.I. N° FIC-002, CUIL N° FIC-C002, '
+                      'apellido materno Ensayo, de estado civil soltera, y la Sra. SOMBRA FICTICIA, Luz', text)
+        appe = ' '.join(self.paragraphs(folder, 'appe'))
+        self.assertIn('Comparecen', appe)
+        self.assertIn('SOMBRA FICTICIA, Luz', appe)
+
+    def test_escrituracion_sin_pago_omits_payment_sentence(self):
+        self.escrituracion_catalog()
+        folder = self.output / 'revision-001'
+        result = self.run_proof(flags=('--tramite', 'escrituracion', '--sin-pago'))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        text = ' '.join(self.paragraphs(folder, 'informe'))
+        self.assertNotIn('cancelado el precio', text)
+        self.assertIn('a favor de la Sra. ANTERIOR, Ficticia', text)
+
+    def test_personas_plural_conflict_without_mutation(self):
+        self.escrituracion_catalog()
+        self.success(1)
+        before = self.snapshot()
+        result = self.run_proof(flags=('--plural', '--personas', '3'))
+        self.assertEqual(result.returncode, 2)
+        self.assertTrue(result.stderr.endswith('--plural equivale a --personas 2; no los combines con otro valor\n'))
+        self.assertEqual(self.snapshot(), before)
+
+    def test_mixto_rejects_triple(self):
+        self.escrituracion_catalog()
+        result = self.run_proof(flags=('--genero', 'mixto', '--personas', '3'))
+        self.assertEqual(result.returncode, 2)
+        self.assertTrue(result.stderr.endswith('--genero mixto requiere exactamente dos adjudicatarios\n'))
+
+    def check_escrituracion_rerun(self):
+        first = self.snapshot()
+        self.assertEqual(len(first), 5)
+        result = self.run_proof(flags=('--tramite', 'escrituracion', '--genero', 'masculino'))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        second = self.snapshot()
+        self.assertEqual(len(second), 9)
+        self.assertTrue({path: second[path] for path in first} == first, 'first revision or history changed')
+        return second
 
     def test_acta_list_and_template_revisions(self):
         self.success(1)

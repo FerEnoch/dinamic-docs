@@ -15,6 +15,7 @@ from zipfile import ZIP_STORED, BadZipFile, ZipFile
 from zlib import error as CompressionError
 
 CASE = 'DEMO-ADJ-0001'
+ESC_CASE = 'DEMO-ESC-0001'
 DRAFT = 'BORRADOR SINTÉTICO'
 LABEL = f'{DRAFT} — {CASE}'
 SIGNER = 'el Sr. SIMULADO, Eco, D.N.I. N° FIC-001'
@@ -23,8 +24,31 @@ CONSENTS = 'manifiesta'
 LOT_REF, BLOCK_REF = 'DEMO-999', 'FICCIÓN'
 LOT = f'lote Nº {LOT_REF} de la manzana Nº {BLOCK_REF}'
 KINDS = ('informe', 'resolucion', 'notificacion', 'appe')
+ESC_KINDS = ('informe', 'resolucion', 'appe')
+TRAMITE_CASES = {'adjudicacion': CASE, 'escrituracion': ESC_CASE}
+TRAMITE_KINDS = {'adjudicacion': KINDS, 'escrituracion': ESC_KINDS}
 ACTA = 'acta_consejo.odt'
 HISTORY = 'historial.json'
+
+
+def draft_label(case):
+    return f'{DRAFT} — {case}'
+
+
+def join_y(items):
+    # Two people read «A y B»; three read «A, B y C», as in the approved references.
+    if len(items) == 1:
+        return items[0]
+    if len(items) == 2:
+        return ' y '.join(items)
+    return ', '.join(items[:-1]) + ' y ' + items[-1]
+
+
+def join_comma_y(items):
+    # Used where the approved wording keeps a comma before «y»: «A, y B» / «A, B, y C».
+    if len(items) == 1:
+        return items[0]
+    return ', '.join(items[:-1]) + ', y ' + items[-1]
 CATALOG = Path(__file__).resolve().parents[1] / 'plantillas-piloto.json'
 ODF = 'urn:oasis:names:tc:opendocument:xmlns:'
 OFFICE, TEXT, STYLE, SCRIPT, MANIFEST = (f'{ODF}{part}:1.0' for part in ('office', 'text', 'style', 'script', 'manifest'))
@@ -42,12 +66,15 @@ MARKER = re.compile(r'\{([A-Za-z][A-Za-z0-9_-]*)\}')
 MACRO_PATH = re.compile(r'(?:^|/)(?:basic|scripts|dialogs)(?:/|$)', re.I)
 MACRO_ERROR = 'macros o scripts no permitidos; guardá una copia .odt sin macros ni scripts'
 LINK_ERROR = 'relación externa no permitida; quitá el vínculo externo en Writer'
-def fixture(genero, plural, sin_croquis):
+def fixture(genero, count, sin_croquis, tramite, case, sin_pago=False):
+    plural = count > 1
     masculino = genero in ('masculino', 'mixto')
-    men = (('Sol', 'Ejemplo Ficticio', 'Modelo', True), ('Río', 'Muestra Ficticio', 'Ensayo', True))
-    women = (('Luna', 'Ejemplo Ficticia', 'Modelo', False), ('Alba', 'Muestra Ficticia', 'Ensayo', False))
+    men = (('Sol', 'Ejemplo Ficticio', 'Modelo', True), ('Río', 'Muestra Ficticio', 'Ensayo', True),
+           ('Cruz', 'Sombra Ficticia', 'Prueba', True))
+    women = (('Luna', 'Ejemplo Ficticia', 'Modelo', False), ('Alba', 'Muestra Ficticia', 'Ensayo', False),
+             ('Luz', 'Sombra Ficticia', 'Prueba', False))
     people = (men[0], women[1]) if genero == 'mixto' else men if masculino else women
-    beneficiaries = people if plural else people[:1]
+    beneficiaries = people[:count]
     given_name, surname, *_ = beneficiaries[0]
     cover_names = '-'.join(person[1].upper() for person in beneficiaries) if plural else f'{surname.upper()} {given_name}'
     article, ending = ('el', 'o') if masculino else ('la', 'a')
@@ -56,7 +83,7 @@ def fixture(genero, plural, sin_croquis):
     indirect = 'al' if group == 'el' else f'a {group}'
     adjud = f'adjudicatari{ending}{suffix}'
     bare, names, identities, details, acta = [], [], [], [], []
-    for (given, surname, maternal, person_masculine), number in zip(beneficiaries, ('000', '002')):
+    for (given, surname, maternal, person_masculine), number in zip(beneficiaries, ('000', '002', '004')):
         person_article, title, person_ending = ('el', 'Sr.', 'o') if person_masculine else ('la', 'Sra.', 'a')
         name = f'{surname.upper()}, {given}'
         titled = f'{person_article} {title} {name}'
@@ -70,23 +97,36 @@ def fixture(genero, plural, sin_croquis):
             acta.append(f'{person_article} {title} {surname.upper()}, {given}, {dni}')
         else:
             acta.append(f'{title.lower()} {surname} {given}, {dni}')
-    adj_names = ' y '.join(names)
+    adj_names = join_y(names)
     de_adj_names = f'del {adj_names[3:]}' if masculino else f'de {adj_names}'
-    form = ', y '.join(details) + ','
+    form = join_comma_y(details) + ','
     croquis = '' if sin_croquis else ', y con croquis de relevamiento de la vivienda'
+    if tramite == 'escrituracion':
+        # v1 prefixes the holder in Escrituración («del adjudicatario, ...»); APPE keeps the bare form.
+        if plural:
+            holder = 'de los adjudicatarios, ' if masculino else 'de las adjudicatarias, '
+        else:
+            holder = 'del adjudicatario, ' if masculino else 'de la adjudicataria, '
+        final = holder + form
+    else:
+        final = form
     # The 48 pilot markers are explicit; clauses own the delimiters absent from the models.
     values = {
         'ACRED_POSESION_DOCUMENTACION': ', y demás documentación adjunta a fs. DEMO-13,',
         'ACRED_POSESION_DOCUMENTACION_RESOL': ', y demás documentación adjunta,',
-        'ADJ_NyA': adj_names, 'ADJ_PERS': ' y '.join(identities),
-        'ADJ_PERS_FINAL': form, 'ADJ_PERS_FINAL_APPE': form,
+        'ADJ_NyA': adj_names, 'ADJ_PERS': join_y(identities),
+        'ADJ_PERS_FINAL': final, 'ADJ_PERS_FINAL_APPE': form,
         'AL_A-LA_ADJUD_GENERO': f'{indirect} {adjud}', 'AL_A_LA_ADJUD_GENERO': f'{indirect} {adjud}',
+        'ANTEC_ANT_ADJ': 'la Sra. ANTERIOR, Ficticia, L.C. N° FIC-000',
         'ANTEC_DOCS_FS': ' (vid. fs. DEMO-03)', 'ANTEC_FS': 'DEMO-02',
-        'ANTEC_INFO': 'no se registran antecedentes de adjudicación',
+        'ANTEC_INFO': ('no se registran antecedentes de adjudicación' if tramite == 'adjudicacion'
+                       else 'se encuentra adjudicado por la Municipalidad de Santa Fe mediante resolución ficticia'),
         'ANT_CONSTATACION': ' mediante anterior constatación de fs. DEMO-12',
         'ANT_CONSTATACION_RESOL': ' mediante anterior constatación',
         'AVALUO_FISCAL': '$ 999 (simulado)',
-        'CARATULA_EXPTE': f'Regularización dominial Lote {LOT_REF}, Manzana {BLOCK_REF}-{cover_names}.-',
+        'CARATULA_EXPTE': (f'Regularización dominial Lote {LOT_REF}, Manzana {BLOCK_REF}-{cover_names}.-'
+                           if tramite == 'adjudicacion'
+                           else f'Regularización dominial Lote {LOT_REF}, Mz. {BLOCK_REF}.-'),
         'CONFOR_FS': 'DEMO-04',
         'CONFOR_PFO_RESOL': (f'Que {SIGNER}, {RESIDENCE} en la vivienda en cuestión, {CONSENTS} su conformidad '
                             'respecto a la continuidad de los trámites tendientes a la Regularización Dominial del '
@@ -100,26 +140,27 @@ def fixture(genero, plural, sin_croquis):
         'FIRMANTES': SIGNER, 'FS_CONSTATACION': 'DEMO-05', 'FS_DDJJ': 'DEMO-06',
         'FS_GEO_y_FS_SCIT': 'DEMO-07 y DEMO-08', 'FS_NEGCIT': 'DEMO-09', 'FS_PLANILLA_SOCIAL': 'DEMO-10',
         'GRUPO_FLIAR': (', quienes residen' if plural else ', quien reside') + ' junto a su grupo familiar ficticio',
-        'INFO_SOC': 'a fs. DEMO-11, ', 'LOTE_MANZ': LOT, 'LOTE_MANZ_NOTIFICACION': LOT,
-        'MANIFESTACION': CONSENTS, 'N': 'n' if plural else '', 'NUMERO_EXPTE': f'{CASE} (NI)',
+        'INFO_SOC': 'a fs. DEMO-11, ', 'LOTE_ANTERIOR': '', 'LOTE_MANZ': LOT, 'LOTE_MANZ_NOTIFICACION': LOT,
+        'MANIFESTACION': CONSENTS, 'N': 'n' if plural else '', 'NUMERO_EXPTE': f'{case} (NI)',
         'O_A_ADJ_GENERO': f'notificad{ending}{suffix}', 'PADRON_MUNIC': 'PAD-FIC-000', 'PARTIDA_INM': 'PART-FIC-000',
         'PLANO_NUM': 'PL-FIC-000', 'PLANO_OBJ': 'mensura ficticia', 'RESIDENCIA': RESIDENCE,
         'RESPONSABLE': 'AF', 'S': suffix,
+        'SIT_PAGO': ('' if sin_pago else '. Asimismo, comunica que se encuentra cancelado el precio de adjudicación'),
         'SR_SRA_ADJ_GENERO': ('Señores' if masculino else 'Señoras') if plural else ('Señor' if masculino else 'Señora'),
         'VECINAL': 'Barrio Imaginario',
     }
     # Mirror the supplied acta paragraph structure using only fictional case facts.
     occupants = 'sus actuales ocupantes' if plural else 'su actual ocupante'
     entry = (
-        f'{CASE} (NI): Por el que se pretende la Regularización Dominial del inmueble identificado como '
+        f'{case} (NI): Por el que se pretende la Regularización Dominial del inmueble identificado como '
         f'lote Nº {LOT_REF} de la manzana Nº {BLOCK_REF}, de la vecinal denominada “{values["VECINAL"]}” de esta ciudad, '
         f'con las medidas, superficie y linderos que surgen del plano de {values["PLANO_OBJ"]} '
         f'Nº {values["PLANO_NUM"]}, en el que se aconseja adjudicar dicho inmueble a favor de '
-        f'{occupants}, {", y ".join(acta)}, para así, una vez cancelado el precio '
+        f'{occupants}, {join_comma_y(acta)}, para así, una vez cancelado el precio '
         'de venta, proceder al otorgamiento de la Escritura Pública traslativa de dominio, con el fin de poder dar '
         'continuidad al Programa de Regularización Dominial enmarcado en la Ordenanza Nº 11.631.-'
     )
-    return values, ' y '.join(bare), entry
+    return values, join_y(bare), entry
 
 
 class ProofError(Exception):
@@ -322,7 +363,7 @@ def validate_package(source):
     return parts, docs[MAIN], docs[STYLES]
 
 
-def render(path, kind, values, acta_entry, omit, *, contract_de_el):
+def render(path, kind, values, acta_entry, omit, *, contract_de_el, label_text=LABEL):
     try:
         if path.suffix.lower() == '.docx':
             raise ProofError('no se admite .docx; guardá la plantilla como .odt en Writer')
@@ -351,7 +392,7 @@ def render(path, kind, values, acta_entry, omit, *, contract_de_el):
             if kind == 'acta_consejo':
                 append_acta(doc, body, styles, acta_entry)
             label = fragment(doc, f'<text:p xmlns:text="{TEXT}"/>')
-            label.appendChild(doc.createTextNode(LABEL))
+            label.appendChild(doc.createTextNode(label_text))
             body.appendChild(label)
             reject_domicile(MAIN, doc)
             reject_domicile(STYLES, styles)
@@ -367,41 +408,46 @@ def render(path, kind, values, acta_entry, omit, *, contract_de_el):
         raise ProofError('paquete ODT ilegible o inválido; reabrí y guardá una copia .odt válida') from None
 
 
-def templates(catalog):
+def templates(catalog, tramite):
     try:
         data = json.loads(catalog.read_text(encoding='UTF-8'))
-        entries = {kind: data['adjudicacion'][kind] for kind in KINDS}
-        entries['acta_consejo'] = data['acta_consejo']
+        entries = {kind: data[tramite][kind] for kind in TRAMITE_KINDS[tramite]}
+        if tramite == 'adjudicacion':
+            entries['acta_consejo'] = data['acta_consejo']
         return {kind: catalog.parent / entry['local'] for kind, entry in entries.items()}
     except (OSError, KeyError, TypeError, ValueError):
-        raise ProofError('catálogo local inválido; se requieren cinco rutas .local') from None
+        raise ProofError('catálogo local inválido; se requieren rutas .local') from None
 
 
-def prepare_templates(args):
-    values, bare_names, acta_entry = fixture(args.genero, args.plural, args.sin_croquis)
+def prepare_templates(args, count):
+    tramite = args.tramite
+    case = TRAMITE_CASES[tramite]
+    values, bare_names, acta_entry = fixture(args.genero, count, args.sin_croquis, tramite, case, args.sin_pago)
     contract_de_el = args.genero in ('masculino', 'mixto')
     optional = {'informe': 'CONFOR_FS', 'resolucion': 'CONFOR_PFO_RESOL'} if args.sin_conformidad else {}
     drafts, report = {}, []
     digest = sha256()
-    for kind, path in sorted(templates(args.catalog).items()):
+    for kind, path in sorted(templates(args.catalog, tramite).items()):
         variants = values
         if kind == 'notificacion':  # An independent honorific precedes the bare names.
             variants = dict(values, ADJ_NyA=bare_names)
         try:
             template_bytes, draft = render(path, kind, variants, acta_entry, optional.get(kind),
-                                           contract_de_el=contract_de_el)
+                                           contract_de_el=contract_de_el, label_text=draft_label(case))
         except ProofError as error:
             report.append(f'error: {kind}: {error}')
         else:
             drafts[f'{kind}.odt'] = draft
             digest.update(template_bytes)
             report.append(f'ok: {kind}')
-    return drafts, digest.hexdigest(), report
+    return drafts, digest.hexdigest(), report, case
 
 
-def history_record(plantillas, acta):
+def history_record(case, plantillas, acta=None):
     # The acta checksum lets us verify the previous singleton before refreshing it.
-    record = {CASE: {'estado': DRAFT, 'plantillas': plantillas, 'acta': sha256(acta).hexdigest()}}
+    record = {case: {'estado': DRAFT, 'plantillas': plantillas}}
+    if acta is not None:
+        record[case]['acta'] = sha256(acta).hexdigest()
     return (json.dumps(record, ensure_ascii=False, indent=2) + '\n').encode()
 
 
@@ -409,30 +455,31 @@ def revision_name(number):
     return f'revision-{number:03d}'
 
 
-def next_revision(output, acta, drafts, plantillas):
+def next_revision(output, case, acta, drafts, plantillas):
     invalid = ProofError('la salida no es una carpeta de esta prueba')
     if output.is_symlink() or (output.exists() and not output.is_dir()):
         raise invalid
     entries = {p.name for p in output.iterdir()} if output.exists() else set()
     if not entries:
         return 1, None, None
-    revisions = {revision_name(n) for n in range(1, len(entries) - 1)}
-    if not revisions or entries != revisions | {ACTA, HISTORY}:
+    singletons = {HISTORY} if acta is None else {ACTA, HISTORY}
+    revisions = {revision_name(n) for n in range(1, len(entries) - len(singletons) + 1)}
+    if not revisions or entries != revisions | singletons:
         raise invalid
-    for name in (HISTORY, ACTA):
+    for name in singletons:
         path = output / name
         if path.is_symlink() or not path.is_file():
             raise invalid
     old_history = (output / HISTORY).read_bytes()
     try:
-        old_revision = json.loads(old_history)[CASE]['plantillas']
+        old_revision = json.loads(old_history)[case]['plantillas']
         if not re.fullmatch('[0-9a-f]{64}', old_revision):
             raise ValueError('template hash')
     except (KeyError, TypeError, ValueError):
         raise invalid from None
-    old_acta = (output / ACTA).read_bytes()
-    if (old_history != history_record(old_revision, old_acta)
-            or (old_revision == plantillas and old_acta != acta)):
+    old_acta = (output / ACTA).read_bytes() if acta is not None else None
+    if (old_history != history_record(case, old_revision, old_acta)
+            or (acta is not None and old_revision == plantillas and old_acta != acta)):
         raise invalid
     for name in revisions:
         path = output / name
@@ -444,27 +491,37 @@ def next_revision(output, acta, drafts, plantillas):
 
 
 def main():
-    parser = argparse.ArgumentParser(description='Prueba estructural local de Adjudicación con datos ficticios.',
+    parser = argparse.ArgumentParser(description='Prueba estructural local de Adjudicación o Escrituración con datos ficticios.',
                                      epilog='Se rechazan plantillas que producirían menciones de domicilio.')
     parser.add_argument('--output', required=True, type=Path, help='Carpeta descartable: nueva, vacía o de esta prueba.')
     parser.add_argument('--catalog', default=CATALOG, type=Path,
-                        help='Catálogo de cinco .odt locales editables; por defecto plantillas-piloto.json en la raíz.')
+                        help='Catálogo de .odt locales editables; por defecto plantillas-piloto.json en la raíz.')
+    parser.add_argument('--tramite', choices=('adjudicacion', 'escrituracion'), default='adjudicacion',
+                        help='Trámite a generar (por defecto, adjudicacion).')
     parser.add_argument('--sin-croquis', action='store_true', help='Omití la cláusula del croquis del informe y la resolución.')
     parser.add_argument('--sin-conformidad', action='store_true', help='Omití el párrafo de conformidad del informe y la resolución.')
+    parser.add_argument('--sin-pago', action='store_true', help='Omití la mención de precio cancelado en la Escrituración.')
     parser.add_argument('--genero', choices=('femenino', 'masculino', 'mixto'), default='femenino',
                         help='Género de los adjudicatarios ficticios (por defecto, femenino).')
     parser.add_argument('--plural', action='store_true', help='Usá dos adjudicatarios ficticios en vez de uno.')
+    parser.add_argument('--personas', type=int, choices=(1, 2, 3), default=None,
+                        help='Cantidad de adjudicatarios ficticios (por defecto, 1; --plural equivale a 2).')
     args = parser.parse_args()
-    if args.genero == 'mixto' and not args.plural:
+    if args.genero == 'mixto' and not args.plural and args.personas is None:
         parser.error('--genero mixto requiere --plural')
+    if args.personas is not None and args.plural and args.personas != 2:
+        parser.error('--plural equivale a --personas 2; no los combines con otro valor')
+    count = args.personas if args.personas is not None else (2 if args.plural else 1)
+    if args.genero == 'mixto' and count != 2:
+        parser.error('--genero mixto requiere exactamente dos adjudicatarios')
     output = args.output.absolute()
     try:
-        drafts, plantillas, report = prepare_templates(args)
+        drafts, plantillas, report, case = prepare_templates(args, count)
         if len(drafts) != len(report):
             print(*report, sep='\n', file=sys.stderr)
             return 1
-        acta = drafts.pop(ACTA)
-        number, old_acta, old_history = next_revision(output, acta, drafts, plantillas)
+        acta = drafts.pop(ACTA) if args.tramite == 'adjudicacion' else None
+        number, old_acta, old_history = next_revision(output, case, acta, drafts, plantillas)
         print(*report, sep='\n')
         folder = output / revision_name(number)
         output.mkdir(exist_ok=True)
@@ -472,14 +529,20 @@ def main():
         for name, raw in drafts.items():
             with (folder / name).open('xb') as file:
                 file.write(raw)
-        for name, old, raw in ((ACTA, old_acta, acta), (HISTORY, old_history, history_record(plantillas, acta))):
+        pending = [(HISTORY, old_history, history_record(case, plantillas, acta))]
+        if acta is not None:
+            pending.insert(0, (ACTA, old_acta, acta))
+        for name, old, raw in pending:
             if old != raw:
                 with (output / name).open('xb' if old is None else 'wb') as file:
                     file.write(raw)
     except (ProofError, OSError) as error:
         print(f'error: {error if isinstance(error, ProofError) else "no se pudo usar la carpeta de salida"}', file=sys.stderr)
         return 1
-    print(f'{DRAFT} | {CASE}\nRevisión: {folder}\nActa: {output / ACTA}\nHistorial: {output / HISTORY}')
+    summary = f'{DRAFT} | {case}\nRevisión: {folder}\n'
+    if acta is not None:
+        summary += f'Acta: {output / ACTA}\n'
+    print(summary + f'Historial: {output / HISTORY}')
     return 0
 
 
