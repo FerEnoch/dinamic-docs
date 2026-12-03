@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="es">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Dinamic Docs</title><link rel="stylesheet" href="style.css"></head>
+<body>
+  <main>
+    <h1>Dinamic Docs · expediente</h1>
+    <fieldset id="tramite" class="tramite">
+      <legend>Trámite</legend>
+      <label class="choice"><input type="radio" name="tramite" value="adjudicacion" checked>
+        <span><strong>Adjudicación</strong><small>Informe, resolución, notificación y APPE; una entrada en el acta.</small></span></label>
+      <label class="choice"><input type="radio" name="tramite" value="escrituracion">
+        <span><strong>Escrituración</strong><small>Informe, resolución y APPE; sin notificación ni acta.</small></span></label>
+    </fieldset>
+    <ol id="group-links" class="group-links"></ol>
+    <div id="field-groups"></div>
+    <div class="actions">
+      <button id="save">Guardar borrador</button>
+      <button id="open">Abrir borrador</button>
+      <button id="generate" class="primary">Generar expediente</button>
+      <button id="folder" disabled>Abrir carpeta</button>
+      <button id="writer" disabled>Abrir en Writer</button>
+    </div>
+    <pre id="status" aria-live="polite"></pre>
+  </main>
+  <script src="main.js"></script>
+</body>
+</html>

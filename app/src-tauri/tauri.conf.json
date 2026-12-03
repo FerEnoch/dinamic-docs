@@ -1,0 +1,26 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Dinamic Docs",
+  "version": "0.1.0",
+  "identifier": "ar.local.dinamicdocs",
+  "build": { "frontendDist": "../frontend" },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [{ "title": "Dinamic Docs · prueba local", "width": 760, "height": 600 }],
+    "security": { "csp": "default-src 'self'; script-src 'self'; style-src 'self'; connect-src ipc: http://ipc.localhost" }
+  },
+  "bundle": {
+    "active": true,
+    "resources": {
+      "../../proof/run_adjudicacion.py": "engine/proof/run_adjudicacion.py",
+      "../bridge.py": "engine/bridge.py",
+      "../schema_json.py": "engine/schema_json.py",
+      "../__init__.py": "engine/app/__init__.py",
+      "../adapter.py": "engine/app/adapter.py",
+      "../draft.py": "engine/app/draft.py",
+      "../engine_loader.py": "engine/app/engine_loader.py",
+      "../form_schema.py": "engine/app/form_schema.py",
+      "../generate.py": "engine/app/generate.py"
+    }
+  }
+}

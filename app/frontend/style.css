@@ -1,0 +1,27 @@
+body { font-family: sans-serif; margin: 1.5rem; line-height: 1.5; max-width: 60rem; }
+h1 { font-size: 1.3rem; }
+button { padding: .5rem .8rem; margin: .2rem; }
+button.primary { font-weight: 650; }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; background: #f4f4f4; padding: .6rem; }
+
+.tramite { border: 1px solid #ccc; border-radius: .5rem; margin-bottom: 1rem; }
+.tramite .choice { display: inline-grid; margin: .4rem 1rem; }
+.tramite small { display: block; color: #666; }
+
+.group-links { padding-left: 1rem; margin: .5rem 0 1rem; }
+.group-links button { padding: .15rem .4rem; font-size: .85rem; }
+
+.form-group { background: #fafafa; border: 1px solid #ddd; border-radius: .5rem;
+              padding: .9rem 1.1rem; margin-bottom: .8rem; }
+.form-group h3 { margin: 0 0 .7rem; font-size: 1.05rem; }
+.fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: .6rem .9rem; }
+.field { display: grid; gap: .15rem; font-size: .9rem; }
+.field.wide { grid-column: 1 / -1; }
+.field em { color: #777; font-size: .75rem; font-style: normal; }
+.field small { color: #777; }
+.field input, .field select, .field textarea { padding: .3rem; border: 1px solid #bbb; border-radius: .3rem; }
+.field textarea { min-height: 3.4rem; }
+
+.actions { position: sticky; bottom: 0; background: #fff; padding: .5rem 0; border-top: 1px solid #eee; }
+
+@media (max-width: 40rem) { .fields { grid-template-columns: minmax(0, 1fr); } }

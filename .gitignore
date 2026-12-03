@@ -11,3 +11,6 @@
 
 # Export de comentarios de revisión del prototipo.
 /design/windows-pilot/comments.json
+
+# Build de Tauri/Rust: no se versiona.
+/app/src-tauri/target/
