@@ -12,5 +12,6 @@
 # Export de comentarios de revisión del prototipo.
 /design/windows-pilot/comments.json
 
-# Build de Tauri/Rust: no se versiona.
+# Salidas de Tauri/Rust: los schemas se regeneran según la plataforma.
 /app/src-tauri/target/
+/app/src-tauri/gen/schemas/
