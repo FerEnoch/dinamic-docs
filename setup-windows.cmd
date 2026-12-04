@@ -94,7 +94,7 @@ exit /b 0
 
 :check_cli
 if not exist "%CLI_ROOT%\bin\cargo-tauri.exe" exit /b 1
-"%CLI_ROOT%\bin\cargo-tauri.exe" tauri --version 2>nul | findstr /l /x /c:"tauri-cli 2.13.0" >nul
+"%CLI_ROOT%\bin\cargo-tauri.exe" tauri --version 2>&1 | findstr /r /c:"2\.13\.0" >nul
 exit /b %errorlevel%
 
 :install
@@ -148,7 +148,8 @@ call :query_vs_path
 if not defined VS_PATH goto modify_vs
 :activate_vs
 if not exist "%VS_PATH%\VC\Auxiliary\Build\vcvars64.bat" goto modify_vs
-call "%VS_PATH%\VC\Auxiliary\Build\vcvars64.bat" >nul
+rem vcvars puede imprimir un aviso interno de vswhere.exe por stderr; se oculta porque despues se verifica link.exe y rc.exe.
+call "%VS_PATH%\VC\Auxiliary\Build\vcvars64.bat" >nul 2>&1
 if errorlevel 1 goto modify_vs
 if not defined VCToolsInstallDir goto modify_vs
 if not defined WindowsSdkDir goto modify_vs
