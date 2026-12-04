@@ -70,18 +70,26 @@ goto build
 
 :existing_repo
 if not exist "%REPO%\.git\HEAD" (echo [ERROR] El destino existe pero no es un clone normal. Movelo manualmente o usa otra carpeta. & exit /b 1)
-git -C "%REPO%" config --get remote.origin.url 2>nul | findstr /i /c:"FerEnoch/dinamic-docs" >nul
-if errorlevel 1 (
-  echo [ERROR] Origin no es el repositorio oficial. No se actualizara.
-  echo [INFO] Remotos actuales:
-  git -C "%REPO%" remote -v
-  exit /b 1
-)
-set "BRANCH="
-for /f "delims=" %%B in ('git -C "%REPO%" rev-parse --abbrev-ref HEAD 2^>nul') do set "BRANCH=%%B"
-if /i not "%BRANCH%"=="master" (
+set "ORIGIN_URL="
+for /f "delims=" %%U in ('git -C "%REPO%" remote get-url origin 2^>nul') do set "ORIGIN_URL=%%U"
+if not defined ORIGIN_URL for /f "delims=" %%U in ('git -C "%REPO%" config --get remote.origin.url 2^>nul') do set "ORIGIN_URL=%%U"
+if /i "%ORIGIN_URL%"=="https://github.com/FerEnoch/dinamic-docs.git" goto origin_ok
+if /i "%ORIGIN_URL%"=="https://github.com/FerEnoch/dinamic-docs" goto origin_ok
+if /i "%ORIGIN_URL%"=="git@github.com:FerEnoch/dinamic-docs.git" goto origin_ok
+if /i "%ORIGIN_URL%"=="git@github.com:FerEnoch/dinamic-docs" goto origin_ok
+echo [ERROR] Origin no es el repositorio oficial. No se actualizara.
+echo [INFO] Remotos actuales:
+git -C "%REPO%" remote -v
+exit /b 1
+:origin_ok
+set "HEAD_REF="
+for /f "delims=" %%R in ('git -C "%REPO%" symbolic-ref --quiet HEAD 2^>nul') do set "HEAD_REF=%%R"
+if not "%HEAD_REF%"=="refs/heads/master" (
   echo [ERROR] El clone debe estar en la rama master. Revisa el repositorio manualmente.
-  echo [INFO] Rama actual: [%BRANCH%]
+  echo [INFO] Rama actual:
+  git -C "%REPO%" symbolic-ref HEAD 2>&1
+  git -C "%REPO%" status -sb 2>&1 | findstr . >nul
+  if not errorlevel 1 git -C "%REPO%" status -sb 2>&1
   exit /b 1
 )
 git -C "%REPO%" status --porcelain --untracked-files=all >nul 2>&1 || (echo [ERROR] No se pudo leer el estado del repositorio. & exit /b 1)
@@ -104,7 +112,11 @@ exit /b 0
 
 :check_cli
 if not exist "%CLI_ROOT%\bin\cargo-tauri.exe" exit /b 1
-"%CLI_ROOT%\bin\cargo-tauri.exe" tauri --version 2>&1 | findstr /r /c:"2\.13\.0" >nul
+"%CLI_ROOT%\bin\cargo-tauri.exe" tauri --version > "%TEMP%\dinamic-docs-cli-version.txt" 2>&1
+if not "%errorlevel%"=="0" exit /b 1
+findstr /l /x /c:"tauri-cli 2.13.0" "%TEMP%\dinamic-docs-cli-version.txt" >nul
+if not errorlevel 1 exit /b 0
+findstr /l /x /c:"cargo-tauri 2.13.0" "%TEMP%\dinamic-docs-cli-version.txt" >nul
 exit /b %errorlevel%
 
 :install
