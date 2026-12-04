@@ -70,8 +70,13 @@ goto build
 
 :existing_repo
 if not exist "%REPO%\.git\HEAD" (echo [ERROR] El destino existe pero no es un clone normal. Movelo manualmente o usa otra carpeta. & exit /b 1)
-git -C "%REPO%" remote get-url origin | findstr /i /l /x /c:"https://github.com/FerEnoch/dinamic-docs.git" /c:"https://github.com/FerEnoch/dinamic-docs" >nul
-if errorlevel 1 (echo [ERROR] Origin no es el repositorio oficial. No se actualizara. & exit /b 1)
+git -C "%REPO%" config --get remote.origin.url 2>nul | findstr /i /c:"FerEnoch/dinamic-docs" >nul
+if errorlevel 1 (
+  echo [ERROR] Origin no es el repositorio oficial. No se actualizara.
+  echo [INFO] Remotos actuales:
+  git -C "%REPO%" remote -v
+  exit /b 1
+)
 git -C "%REPO%" branch --show-current | findstr /l /x /c:"master" >nul
 if errorlevel 1 (echo [ERROR] El clone debe estar en la rama master. Revisa el repositorio manualmente. & exit /b 1)
 git -C "%REPO%" status --porcelain --untracked-files=all >nul 2>&1 || (echo [ERROR] No se pudo leer el estado del repositorio. & exit /b 1)
