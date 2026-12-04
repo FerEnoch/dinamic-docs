@@ -1,117 +1,153 @@
 @echo off
-setlocal EnableExtensions
-REM ================================================================
-REM  Dinamic Docs - bootstrap + build en Windows (cmd, sin git previo)
-REM  Idempotente: se puede re-ejecutar. Requiere Windows 10/11 con winget.
-REM  Descargar este archivo y ejecutarlo:  setup-windows.cmd
-REM ================================================================
+setlocal EnableExtensions DisableDelayedExpansion
+rem This file is standalone. All PATH and toolchain changes are process-local.
+set "NoDefaultCurrentDirectoryInExePath=1"
+pushd "%~dp0" || (echo [ERROR] No se puede acceder a la carpeta del script. & exit /b 1)
+call :main
+set "RESULT=%errorlevel%"
+popd
+endlocal & exit /b %RESULT%
 
-where winget >nul 2>nul
-if errorlevel 1 (
-  echo [ERROR] No se encontro winget. Actualiza Windows o instala App Installer desde Microsoft Store.
+:main
+if /i not "%PROCESSOR_ARCHITECTURE%"=="AMD64" if /i not "%PROCESSOR_ARCHITEW6432%"=="AMD64" (
+  echo [ERROR] Se requiere Windows 10/11 x64.
   exit /b 1
 )
+where $PATH:winget.exe >nul 2>&1 || (echo [ERROR] Instala App Installer y winget: https://learn.microsoft.com/windows/package-manager/winget/install & exit /b 1)
 
-REM ---- 1. Herramientas via winget (solo instala lo que falta) ----
-call :ensure_pkg Git.Git git
+set "PATH=%USERPROFILE%\.cargo\bin;%ProgramFiles%\Git\cmd;%LOCALAPPDATA%\Programs\Git\cmd;%PATH%"
+if defined CARGO_HOME set "PATH=%CARGO_HOME%\bin;%PATH%"
+git --version >nul 2>&1 || call :install Git.Git
 if errorlevel 1 exit /b 1
-call :ensure_pkg Rustlang.Rustup cargo
+git --version >nul 2>&1 || (echo [ERROR] Git no disponible. Abri una cmd nueva y reintenta. & exit /b 1)
+rustup --version >nul 2>&1 || call :install Rustlang.Rustup
 if errorlevel 1 exit /b 1
-call :ensure_pkg OpenJS.NodeJS.LTS node
+rustup --version >nul 2>&1 || (echo [ERROR] Rustup no disponible. Abri una cmd nueva y reintenta. & exit /b 1)
+call :find_python
+if errorlevel 1 call :install Python.Python.3.13
 if errorlevel 1 exit /b 1
-call :ensure_pkg Python.Python.3.13 python
+call :find_python
+if errorlevel 1 (echo [ERROR] Python 3 no disponible o alias de Microsoft Store activo. Abri una cmd nueva, revisa PATH y reintenta. & exit /b 1)
+call :find_soffice
+if errorlevel 1 call :install TheDocumentFoundation.LibreOffice
 if errorlevel 1 exit /b 1
-call :ensure_pkg TheDocumentFoundation.LibreOffice soffice
-if errorlevel 1 exit /b 1
+call :find_soffice
+if errorlevel 1 (echo [ERROR] No se encontro soffice.exe. Instala LibreOffice o agrega su carpeta program al PATH y reintenta. & exit /b 1)
 
-REM ---- 1b. Refrescar PATH en esta sesion (lo instalado por winget) ----
-for /f "tokens=2*" %%A in ('reg query "HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Environment" /v Path 2^>nul') do set "SYS_PATH=%%B"
-for /f "tokens=2*" %%A in ('reg query HKCU\Environment /v Path 2^>nul') do set "USER_PATH=%%B"
-if defined SYS_PATH set "PATH=%SYS_PATH%;%USER_PATH%"
-for %%T in (git cargo node python) do (
-  where %%T >nul 2>nul
-  if errorlevel 1 (
-    echo [AVISO] %%T se instalo pero aun no se ve en esta ventana.
-    echo Cerra esta ventana, abri otra cmd y volve a ejecutar setup-windows.cmd ^(retoma donde quedo^).
-    exit /b 1
-  )
-)
-
-REM ---- 2. Toolchain Rust + Tauri CLI ----
-set "PATH=%USERPROFILE%\.cargo\bin;%PATH%"
-where rustup >nul 2>nul
-if errorlevel 1 (
-  echo [ERROR] rustup no quedo en PATH. Cerra esta ventana, abri otra cmd y volve a ejecutar este script.
-  exit /b 1
-)
-rustup toolchain install stable --profile default --no-self-update
+call :msvc
 if errorlevel 1 exit /b 1
-rustup default stable
-cargo tauri --version >nul 2>nul
-if errorlevel 1 (
-  echo Instalando Tauri CLI ^(tarda unos minutos^)...
-  cargo install tauri-cli
-  if errorlevel 1 exit /b 1
-)
-cargo tauri --version
-if errorlevel 1 exit /b 1
+set "BUILD_TARGET=x86_64-pc-windows-msvc"
+set "RUSTUP_TOOLCHAIN=stable-%BUILD_TARGET%"
+rustup run "%RUSTUP_TOOLCHAIN%" rustc --version >nul 2>&1 || rustup toolchain install "%RUSTUP_TOOLCHAIN%" --profile minimal --no-self-update
+if errorlevel 1 (echo [ERROR] No se pudo instalar el toolchain Rust. Revisa la salida y reintenta. & exit /b 1)
+set "CLI_ROOT=%LOCALAPPDATA%\DinamicDocs\tauri-cli-2.13.0"
+call :check_cli
+if errorlevel 1 cargo install tauri-cli --version 2.13.0 --locked --root "%CLI_ROOT%"
+if errorlevel 1 (echo [ERROR] No se pudo instalar Tauri CLI 2.13.0. Revisa la salida y reintenta. & exit /b 1)
+call :check_cli
+if errorlevel 1 (echo [ERROR] Tauri CLI privado no disponible o version incorrecta. & exit /b 1)
 
-REM ---- 3. LibreOffice en PATH (persistente) ----
-where soffice >nul 2>nul
-if errorlevel 1 (
-  if exist "C:\Program Files\LibreOffice\program\soffice.exe" (
-    setx PATH "%PATH%;C:\Program Files\LibreOffice\program" >nul
-    set "PATH=%PATH%;C:\Program Files\LibreOffice\program"
-  )
+rem A script inside the checkout builds it as-is, without updating user work.
+if exist "%~dp0app\src-tauri\tauri.conf.json" if exist "%~dp0proof\run_adjudicacion.py" (
+  set "REPO=%~dp0"
+  echo Usando el checkout del script sin actualizarlo.
+  goto build
 )
-where soffice >nul 2>nul
-if errorlevel 1 (
-  echo [ERROR] No se encontro soffice.exe. Instalalo o agrega su carpeta program al PATH y re-ejecuta.
-  exit /b 1
-)
-python --version
-node --version
-git --version
+set "REPO=%~dp0dinamic-docs"
+if exist "%REPO%" goto existing_repo
+echo Clonando el repositorio oficial...
+git clone --branch master https://github.com/FerEnoch/dinamic-docs.git "%REPO%"
+if errorlevel 1 (echo [ERROR] Fallo el clone. Revisa la carpeta destino antes de reintentar. & exit /b 1)
+goto build
 
-REM ---- 4. Clonar o actualizar el repo ----
-if not exist dinamic-docs (
-  git clone https://github.com/FerEnoch/dinamic-docs.git
-  if errorlevel 1 exit /b 1
-) else (
-  echo Actualizando repo existente...
-  git -C dinamic-docs pull --ff-only
-  if errorlevel 1 exit /b 1
-)
+:existing_repo
+if not exist "%REPO%\.git\HEAD" (echo [ERROR] El destino existe pero no es un clone normal. Movelo manualmente o usa otra carpeta. & exit /b 1)
+git -C "%REPO%" remote get-url origin | findstr /i /l /x /c:"https://github.com/FerEnoch/dinamic-docs.git" /c:"https://github.com/FerEnoch/dinamic-docs" >nul
+if errorlevel 1 (echo [ERROR] Origin no es el repositorio oficial. No se actualizara. & exit /b 1)
+git -C "%REPO%" branch --show-current | findstr /l /x /c:"master" >nul
+if errorlevel 1 (echo [ERROR] El clone debe estar en la rama master. Revisa el repositorio manualmente. & exit /b 1)
+git -C "%REPO%" status --porcelain --untracked-files=all >nul 2>&1 || (echo [ERROR] No se pudo leer el estado del repositorio. & exit /b 1)
+set "DIRTY="
+for /f "delims=" %%G in ('git -C "%REPO%" status --porcelain --untracked-files=all') do set "DIRTY=1"
+if defined DIRTY (echo [ERROR] Hay cambios o archivos sin seguimiento. Guardalos o usa otro destino antes de actualizar. & exit /b 1)
+git -C "%REPO%" fetch origin refs/heads/master || (echo [ERROR] No se pudo descargar master. & exit /b 1)
+git -C "%REPO%" merge --ff-only --no-overwrite-ignore FETCH_HEAD || (echo [ERROR] No se pudo actualizar sin pisar archivos locales. Revisa el repositorio manualmente. & exit /b 1)
 
-REM ---- 5. Build ----
-cd dinamic-docs\app
-if errorlevel 1 exit /b 1
-cargo tauri build
-if errorlevel 1 (
-  echo [ERROR] Fallo el build. Revisa el mensaje de arriba.
-  exit /b 1
-)
-
-echo.
-echo ================================================================
-echo  BUILD OK. Instaladores generados en:
-echo    src-tauri\target\release\bundle\nsis\dinamic-docs_0.1.0_x64-setup.exe
-echo    src-tauri\target\release\bundle\msi\dinamic-docs_0.1.0_x64_en-US.msi
-echo  Acordate: llevar a esta PC la carpeta de plantillas y plantillas-piloto.json.
-echo ================================================================
+:build
+pushd "%REPO%\app" || (echo [ERROR] Falta la carpeta app del repositorio. & exit /b 1)
+echo La primera compilacion tarda bastante. Las rutas reales apareceran en la salida de Tauri.
+"%CLI_ROOT%\bin\cargo-tauri.exe" tauri build --target "%BUILD_TARGET%" --bundles nsis,msi -- --locked
+set "BUILD_RESULT=%errorlevel%"
+popd
+if not "%BUILD_RESULT%"=="0" (echo [ERROR] Fallo el build. Revisa la salida; si falla light.exe revisa VBScript. & exit /b 1)
+echo [OK] Build terminado. Consulta arriba las rutas de los instaladores NSIS y MSI indicadas por Tauri.
+echo Para ejecutar la app, verifica Python 3 y soffice.exe en una cmd nueva. Si falta soffice.exe, agrega su carpeta program al Path del usuario.
 exit /b 0
 
-:ensure_pkg
-REM Uso: call :ensure_pkg <winget-id> <comando-para-verificar>
-where %2 >nul 2>nul
-if not errorlevel 1 (
-  echo [OK] %2 ya instalado.
-  exit /b 0
-)
-echo Instalando %1 ^(puede pedir confirmacion o admin^)...
-winget install --exact --silent --accept-source-agreements --accept-package-agreements --id %1
-if errorlevel 1 (
-  echo [ERROR] No se pudo instalar %1 con winget. Instalalo manual y re-ejecuta este script.
-  exit /b 1
-)
+:check_cli
+if not exist "%CLI_ROOT%\bin\cargo-tauri.exe" exit /b 1
+"%CLI_ROOT%\bin\cargo-tauri.exe" tauri --version 2>nul | findstr /l /x /c:"tauri-cli 2.13.0" >nul
+exit /b %errorlevel%
+
+:install
+echo Instalando %~1 con winget. Puede pedir confirmacion o permisos de administrador.
+if /i "%~1"=="Python.Python.3.13" goto install_python
+winget install --id "%~1" --exact --source winget --accept-source-agreements --accept-package-agreements
+goto install_result
+:install_python
+winget install --id "%~1" --exact --source winget --accept-source-agreements --accept-package-agreements --custom "PrependPath=1"
+:install_result
+if not "%errorlevel%"=="0" (echo [ERROR] WinGet fallo para %~1 ^(codigo %errorlevel%^). Revisa la salida o instala el paquete manualmente. & exit /b 1)
 exit /b 0
+
+:find_python
+python.exe -c "import sys; sys.exit(sys.version_info.major != 3)" >nul 2>&1 && exit /b 0
+if exist "%LOCALAPPDATA%\Programs\Python\Python313\python.exe" set "PATH=%LOCALAPPDATA%\Programs\Python\Python313;%PATH%"
+if exist "%ProgramFiles%\Python313\python.exe" set "PATH=%ProgramFiles%\Python313;%PATH%"
+python.exe -c "import sys; sys.exit(sys.version_info.major != 3)" >nul 2>&1
+exit /b %errorlevel%
+
+:find_soffice
+where $PATH:soffice.exe >nul 2>&1 && exit /b 0
+if exist "%ProgramFiles%\LibreOffice\program\soffice.exe" (
+  set "PATH=%ProgramFiles%\LibreOffice\program;%PATH%"
+  goto check_soffice
+)
+if exist "%ProgramFiles(x86)%\LibreOffice\program\soffice.exe" (
+  set "PATH=%ProgramFiles(x86)%\LibreOffice\program;%PATH%"
+  goto check_soffice
+)
+exit /b 1
+:check_soffice
+where $PATH:soffice.exe >nul 2>&1
+exit /b %errorlevel%
+
+:msvc
+set "VSWHERE=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe"
+if not exist "%VSWHERE%" goto install_vs
+set "VS_PATH="
+for /f "usebackq delims=" %%G in (`"%VSWHERE%" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VS_PATH=%%G"
+if defined VS_PATH goto activate_vs
+rem An existing installation may be incomplete; do not force a reinstall.
+"%VSWHERE%" -latest -products * -property installationPath | findstr . >nul
+if not errorlevel 1 goto modify_vs
+:install_vs
+echo Instalando Visual Studio 2022 Build Tools. Puede pedir permisos de administrador.
+winget install --id Microsoft.VisualStudio.2022.BuildTools --exact --source winget --accept-source-agreements --accept-package-agreements --override "--passive --wait --norestart --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
+if not "%errorlevel%"=="0" (echo [ERROR] WinGet fallo para Build Tools ^(codigo %errorlevel%^). Revisa la salida o instala el workload manualmente. & exit /b 1)
+if not exist "%VSWHERE%" (echo [ERROR] No se encontro vswhere despues de instalar. Reinicia y reintenta. & exit /b 1)
+set "VS_PATH="
+for /f "usebackq delims=" %%G in (`"%VSWHERE%" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VS_PATH=%%G"
+if not defined VS_PATH goto modify_vs
+:activate_vs
+if not exist "%VS_PATH%\VC\Auxiliary\Build\vcvars64.bat" goto modify_vs
+call "%VS_PATH%\VC\Auxiliary\Build\vcvars64.bat" >nul
+if errorlevel 1 goto modify_vs
+if not defined VCToolsInstallDir goto modify_vs
+if not defined WindowsSdkDir goto modify_vs
+where $PATH:link.exe >nul 2>&1 || goto modify_vs
+where $PATH:rc.exe >nul 2>&1 || goto modify_vs
+exit /b 0
+:modify_vs
+echo [ERROR] MSVC o Windows SDK incompleto. En Visual Studio Installer, elegi Modificar y agrega Desarrollo para escritorio con C++ y un Windows SDK. Reintenta.
+exit /b 1

@@ -12,6 +12,45 @@ Tauri para la plataforma, Python 3 (`python3` en Linux, `python` en Windows) y
 LibreOffice Writer en PATH (`libreoffice` / `soffice.exe`). El bundle incluye
 el motor y el paquete Python de la app (`engine/`), no Python ni LibreOffice.
 
+## Compilación en Windows
+
+En Windows 10/11 x64, descargá [setup-windows.cmd](../setup-windows.cmd) como
+archivo raw (que no termine en `.txt`). Abrí `cmd` en esa carpeta y ejecutá:
+
+```cmd
+setup-windows.cmd
+```
+
+Necesitás Internet y [winget/App Installer](https://learn.microsoft.com/windows/package-manager/winget/install).
+El script comprueba Git, Rustup, Python 3 y LibreOffice e instala lo que falte.
+Las instalaciones pueden pedir permisos de administrador. Si una herramienta
+recién instalada no aparece, abrí una `cmd` nueva y repetí el comando. No
+necesitás Node.js: el frontend es estático.
+
+Si ejecutás el script desde una copia del proyecto, compila esa copia sin
+actualizarla. Si lo descargaste suelto, clona `master` en `dinamic-docs` junto al
+script o actualiza una copia oficial limpia solo por fast-forward. Para probar
+una versión que aún no está en `master`, usá el script desde esa copia completa.
+
+La primera compilación tarda. Tauri imprime las rutas reales del `.exe` (NSIS)
+y el `.msi`. El script usa Rust estable x64 MSVC y Tauri CLI 2.13.0, sin cambiar
+el toolchain predeterminado ni el `Path` persistente.
+
+- **MSVC o Windows SDK incompleto:** abrí **Visual Studio Installer → Modificar**
+  y agregá «Desarrollo para escritorio con C++» y un Windows SDK.
+- **Error de WiX (`light.exe`) al generar el MSI:** revisá si está habilitada la
+  característica opcional VBScript. Consultá la [guía de Tauri](https://v2.tauri.app/distribute/windows-installer/).
+- **Falta WebView2:** instalá el [Evergreen Runtime oficial](https://developer.microsoft.com/microsoft-edge/webview2/).
+  Suele venir incluido en Windows 10/11. Consultá los [requisitos de Tauri](https://v2.tauri.app/start/prerequisites/).
+
+**Para usar la app instalada**, el equipo también necesita Python 3 y LibreOffice:
+los instaladores no los incluyen. En una `cmd` nueva, comprobá `python --version`
+y `where soffice.exe`. Si no se encuentra LibreOffice, agregá solo su carpeta
+`program` (por ejemplo `C:\Program Files\LibreOffice\program`) al `Path` del
+usuario desde Variables de entorno. No reemplaces las demás entradas ni uses
+[`setx`](https://learn.microsoft.com/windows-server/administration/windows-commands/setx),
+que puede truncarlas. Llevá también las plantillas y `plantillas-piloto.json`.
+
 ## Ejecución
 
 Desde `app/`:
