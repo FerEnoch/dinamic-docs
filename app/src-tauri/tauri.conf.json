@@ -11,6 +11,7 @@
   },
   "bundle": {
     "active": true,
+    "icon": ["icons/icon.png", "icons/icon.ico"],
     "resources": {
       "../../proof/run_adjudicacion.py": "engine/proof/run_adjudicacion.py",
       "../bridge.py": "engine/bridge.py",
