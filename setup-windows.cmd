@@ -64,7 +64,7 @@ if exist "%~dp0app\src-tauri\tauri.conf.json" if exist "%~dp0proof\run_adjudicac
 set "REPO=%~dp0dinamic-docs"
 if exist "%REPO%" goto existing_repo
 echo Clonando el repositorio oficial...
-git clone --branch master https://github.com/FerEnoch/dinamic-docs.git "%REPO%"
+git clone --branch main https://github.com/FerEnoch/dinamic-docs.git "%REPO%"
 if errorlevel 1 (echo [ERROR] Fallo el clone. Revisa la carpeta destino antes de reintentar. & exit /b 1)
 goto build
 
@@ -84,8 +84,8 @@ exit /b 1
 :origin_ok
 set "HEAD_REF="
 for /f "delims=" %%R in ('git -C "%REPO%" symbolic-ref --quiet HEAD 2^>nul') do set "HEAD_REF=%%R"
-if not "%HEAD_REF%"=="refs/heads/master" (
-  echo [ERROR] El clone debe estar en la rama master. Revisa el repositorio manualmente.
+if not "%HEAD_REF%"=="refs/heads/main" (
+  echo [ERROR] El clone debe estar en la rama main. Revisa el repositorio manualmente.
   echo [INFO] Rama actual:
   git -C "%REPO%" symbolic-ref HEAD 2>&1
   git -C "%REPO%" status -sb 2>&1 | findstr . >nul
@@ -96,7 +96,7 @@ git -C "%REPO%" status --porcelain --untracked-files=all >nul 2>&1 || (echo [ERR
 set "DIRTY="
 for /f "delims=" %%G in ('git -C "%REPO%" status --porcelain --untracked-files=all') do set "DIRTY=1"
 if defined DIRTY (echo [ERROR] Hay cambios o archivos sin seguimiento. Guardalos o usa otro destino antes de actualizar. & exit /b 1)
-git -C "%REPO%" fetch origin refs/heads/master || (echo [ERROR] No se pudo descargar master. & exit /b 1)
+git -C "%REPO%" fetch origin refs/heads/main || (echo [ERROR] No se pudo descargar main. & exit /b 1)
 git -C "%REPO%" merge --ff-only --no-overwrite-ignore FETCH_HEAD || (echo [ERROR] No se pudo actualizar sin pisar archivos locales. Revisa el repositorio manualmente. & exit /b 1)
 
 :build

@@ -28,9 +28,9 @@ recién instalada no aparece, abrí una `cmd` nueva y repetí el comando. No
 necesitás Node.js: el frontend es estático.
 
 Si ejecutás el script desde una copia del proyecto, compila esa copia sin
-actualizarla. Si lo descargaste suelto, clona `master` en `dinamic-docs` junto al
+actualizarla. Si lo descargaste suelto, clona `main` en `dinamic-docs` junto al
 script o actualiza una copia oficial limpia solo por fast-forward. Para probar
-una versión que aún no está en `master`, usá el script desde esa copia completa.
+una versión que aún no está en `main`, usá el script desde esa copia completa.
 
 La primera compilación tarda. Tauri imprime las rutas reales del `.exe` (NSIS)
 y el `.msi`. El script usa Rust estable x64 MSVC y Tauri CLI 2.13.0, sin cambiar
