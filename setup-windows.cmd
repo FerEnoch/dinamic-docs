@@ -77,12 +77,11 @@ if errorlevel 1 (
   git -C "%REPO%" remote -v
   exit /b 1
 )
-git -C "%REPO%" rev-parse --abbrev-ref HEAD 2>nul | findstr /l /x /c:"master" >nul
-if errorlevel 1 (
+set "BRANCH="
+for /f "delims=" %%B in ('git -C "%REPO%" rev-parse --abbrev-ref HEAD 2^>nul') do set "BRANCH=%%B"
+if /i not "%BRANCH%"=="master" (
   echo [ERROR] El clone debe estar en la rama master. Revisa el repositorio manualmente.
-  echo [INFO] Rama actual:
-  git -C "%REPO%" rev-parse --abbrev-ref HEAD 2>&1
-  git -C "%REPO%" branch --show-current 2>&1
+  echo [INFO] Rama actual: [%BRANCH%]
   exit /b 1
 )
 git -C "%REPO%" status --porcelain --untracked-files=all >nul 2>&1 || (echo [ERROR] No se pudo leer el estado del repositorio. & exit /b 1)
