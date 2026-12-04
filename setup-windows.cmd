@@ -2,9 +2,17 @@
 setlocal EnableExtensions DisableDelayedExpansion
 rem This file is standalone. All PATH and toolchain changes are process-local.
 set "NoDefaultCurrentDirectoryInExePath=1"
-pushd "%~dp0" || (echo [ERROR] No se puede acceder a la carpeta del script. & exit /b 1)
+pushd "%~dp0" || (echo [ERROR] No se puede acceder a la carpeta del script. & pause & exit /b 1)
 call :main
 set "RESULT=%errorlevel%"
+if not "%RESULT%"=="0" (
+  echo.
+  echo El script fallo. No cierres esta ventana: copia el mensaje de arriba si necesitas ayuda.
+) else (
+  echo.
+  echo No cierres esta ventana todavia: copia las rutas de los instaladores de arriba.
+)
+pause
 popd
 endlocal & exit /b %RESULT%
 
@@ -13,7 +21,7 @@ if /i not "%PROCESSOR_ARCHITECTURE%"=="AMD64" if /i not "%PROCESSOR_ARCHITEW6432
   echo [ERROR] Se requiere Windows 10/11 x64.
   exit /b 1
 )
-where $PATH:winget.exe >nul 2>&1 || (echo [ERROR] Instala App Installer y winget: https://learn.microsoft.com/windows/package-manager/winget/install & exit /b 1)
+where winget.exe >nul 2>&1 || (echo [ERROR] Instala App Installer y winget: https://learn.microsoft.com/windows/package-manager/winget/install & exit /b 1)
 
 set "PATH=%USERPROFILE%\.cargo\bin;%ProgramFiles%\Git\cmd;%LOCALAPPDATA%\Programs\Git\cmd;%PATH%"
 if defined CARGO_HOME set "PATH=%CARGO_HOME%\bin;%PATH%"
@@ -108,36 +116,35 @@ python.exe -c "import sys; sys.exit(sys.version_info.major != 3)" >nul 2>&1
 exit /b %errorlevel%
 
 :find_soffice
-where $PATH:soffice.exe >nul 2>&1 && exit /b 0
-if exist "%ProgramFiles%\LibreOffice\program\soffice.exe" (
-  set "PATH=%ProgramFiles%\LibreOffice\program;%PATH%"
-  goto check_soffice
-)
-if exist "%ProgramFiles(x86)%\LibreOffice\program\soffice.exe" (
-  set "PATH=%ProgramFiles(x86)%\LibreOffice\program;%PATH%"
-  goto check_soffice
-)
-exit /b 1
-:check_soffice
-where $PATH:soffice.exe >nul 2>&1
+where soffice.exe >nul 2>&1 && exit /b 0
+call :try_soffice_dir "%ProgramFiles%\LibreOffice\program"
+if not errorlevel 1 exit /b 0
+call :try_soffice_dir "%ProgramFiles(x86)%\LibreOffice\program"
+exit /b %errorlevel%
+
+:try_soffice_dir
+if not exist "%~1\soffice.exe" exit /b 1
+set "PATH=%~1;%PATH%"
+where soffice.exe >nul 2>&1
 exit /b %errorlevel%
 
 :msvc
 set "VSWHERE=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe"
+if not exist "%VSWHERE%" (
+  if exist "%ProgramFiles%\Microsoft Visual Studio\Installer\vswhere.exe" set "VSWHERE=%ProgramFiles%\Microsoft Visual Studio\Installer\vswhere.exe"
+)
 if not exist "%VSWHERE%" goto install_vs
-set "VS_PATH="
-for /f "usebackq delims=" %%G in (`"%VSWHERE%" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VS_PATH=%%G"
+call :query_vs_path
 if defined VS_PATH goto activate_vs
 rem An existing installation may be incomplete; do not force a reinstall.
-"%VSWHERE%" -latest -products * -property installationPath | findstr . >nul
+"%VSWHERE%" -latest -products * -property installationPath >nul 2>&1
 if not errorlevel 1 goto modify_vs
 :install_vs
 echo Instalando Visual Studio 2022 Build Tools. Puede pedir permisos de administrador.
 winget install --id Microsoft.VisualStudio.2022.BuildTools --exact --source winget --accept-source-agreements --accept-package-agreements --override "--passive --wait --norestart --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
 if not "%errorlevel%"=="0" (echo [ERROR] WinGet fallo para Build Tools ^(codigo %errorlevel%^). Revisa la salida o instala el workload manualmente. & exit /b 1)
 if not exist "%VSWHERE%" (echo [ERROR] No se encontro vswhere despues de instalar. Reinicia y reintenta. & exit /b 1)
-set "VS_PATH="
-for /f "usebackq delims=" %%G in (`"%VSWHERE%" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VS_PATH=%%G"
+call :query_vs_path
 if not defined VS_PATH goto modify_vs
 :activate_vs
 if not exist "%VS_PATH%\VC\Auxiliary\Build\vcvars64.bat" goto modify_vs
@@ -145,8 +152,17 @@ call "%VS_PATH%\VC\Auxiliary\Build\vcvars64.bat" >nul
 if errorlevel 1 goto modify_vs
 if not defined VCToolsInstallDir goto modify_vs
 if not defined WindowsSdkDir goto modify_vs
-where $PATH:link.exe >nul 2>&1 || goto modify_vs
-where $PATH:rc.exe >nul 2>&1 || goto modify_vs
+where link.exe >nul 2>&1 || goto modify_vs
+where rc.exe >nul 2>&1 || goto modify_vs
+exit /b 0
+
+:query_vs_path
+set "VS_PATH="
+set "VS_TMP=%TEMP%\dinamic-docs-vs-path.txt"
+"%VSWHERE%" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath > "%VS_TMP%" 2>nul
+if errorlevel 1 exit /b 0
+for /f "usebackq delims=" %%G in ("%VS_TMP%") do set "VS_PATH=%%G"
+del "%VS_TMP%" >nul 2>&1
 exit /b 0
 :modify_vs
 echo [ERROR] MSVC o Windows SDK incompleto. En Visual Studio Installer, elegi Modificar y agrega Desarrollo para escritorio con C++ y un Windows SDK. Reintenta.
